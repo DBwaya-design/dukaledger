@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Duka Ledger</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#14453F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Duka Ledger">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" href="./icon-192.png">
+<style>
+  :root{
+    --ink:#14453F;
+    --ink-soft:#1E5C53;
+    --paper:#FAF6ED;
+    --card:#FFFFFF;
+    --coral:#E2604F;
+    --coral-bg:#FCEAE7;
+    --amber:#C98A2C;
+    --amber-bg:#FBF1DE;
+    --green:#2F8F5B;
+    --green-bg:#E8F4EC;
+    --slate:#6B7570;
+    --line:#E7E1D2;
+    --font-display: Georgia, 'Times New Roman', serif;
+    --font-body: -apple-system, BlinkMacSystemFont, Roboto, 'Segoe UI', Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:var(--font-body);}
+  body{
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    min-height:100vh;
+  }
+  header.topbar{
+    position:sticky; top:0; z-index:20;
+    background:var(--ink); color:var(--paper);
+    padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  header.topbar .brand{display:flex; flex-direction:column; line-height:1.1;}
+  header.topbar .brand .name{font-family:var(--font-display); font-size:22px; letter-spacing:.2px;}
+  header.topbar .brand .tagline{font-size:11px; opacity:.7; margin-top:2px; letter-spacing:.4px; text-transform:uppercase;}
+  header.topbar button.icon-btn{
+    background:transparent; border:1px solid rgba(250,246,237,.35); color:var(--paper);
+    width:38px; height:38px; border-radius:10px; font-size:16px; cursor:pointer;
+  }
+  main{padding:16px 16px 24px; max-width:560px; margin:0 auto;}
+  section.view{display:none;}
+  section.view.active{display:block; animation:fadein .18s ease;}
+  @keyframes fadein{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
+
+  h2.section-title{font-family:var(--font-display); font-size:19px; margin:22px 0 10px; color:var(--ink);}
+  h2.section-title:first-child{margin-top:2px;}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px;}
+  .stat-row{display:flex; gap:10px; margin-top:10px;}
+  .stat{flex:1; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px;}
+  .stat .label{font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--slate);}
+  .stat .value{font-family:var(--font-mono); font-size:19px; margin-top:4px; font-weight:600;}
+
+  .outstanding-hero{
+    background:var(--ink); color:var(--paper); border-radius:14px; padding:18px 18px 16px; margin-top:8px;
+  }
+  .outstanding-hero .label{font-size:11px; text-transform:uppercase; letter-spacing:.6px; opacity:.75;}
+  .outstanding-hero .amount{font-family:var(--font-mono); font-size:32px; margin-top:6px; font-weight:600; color:#F2C6BC;}
+  .outstanding-hero .sub{font-size:12px; opacity:.7; margin-top:6px;}
+
+  .receipt-row{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:12px 0; border-bottom:1px dashed var(--line);
+  }
+  .receipt-row:last-child{border-bottom:none;}
+  .receipt-row .who{display:flex; flex-direction:column; min-width:0;}
+  .receipt-row .who .primary{font-size:14.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .receipt-row .who .secondary{font-size:12px; color:var(--slate); margin-top:2px;}
+  .receipt-row .amt{font-family:var(--font-mono); font-size:15px; font-weight:600; white-space:nowrap; text-align:right;}
+  .receipt-row .amt.coral{color:var(--coral);}
+  .receipt-row .amt.green{color:var(--green);}
+  .receipt-row .amt.amber{color:var(--amber);}
+
+  .stamp{
+    display:inline-block; font-size:10px; letter-spacing:.6px; font-weight:700; text-transform:uppercase;
+    padding:3px 7px; border-radius:5px; margin-top:3px;
+  }
+  .stamp.paid{background:var(--green-bg); color:var(--green);}
+  .stamp.partial{background:var(--amber-bg); color:var(--amber);}
+  .stamp.due{background:var(--coral-bg); color:var(--coral);}
+  .stamp.in{background:var(--green-bg); color:var(--green);}
+
+  .empty{padding:26px 10px; text-align:center; color:var(--slate); font-size:13.5px;}
+
+  button.primary-btn{
+    width:100%; background:var(--ink); color:var(--paper); border:none; border-radius:10px;
+    padding:13px; font-size:15px; font-weight:600; font-family:var(--font-body); cursor:pointer; margin-top:14px;
+  }
+  button.primary-btn:active{opacity:.85;}
+  button.ghost-btn{
+    background:transparent; border:1px solid var(--line); color:var(--ink); border-radius:9px;
+    padding:8px 12px; font-size:13px; font-weight:600; cursor:pointer;
+  }
+  button.small-action{
+    background:var(--ink); color:var(--paper); border:none; border-radius:8px;
+    padding:7px 11px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;
+  }
+
+  form .field{margin-bottom:12px;}
+  form label{display:block; font-size:12px; color:var(--slate); margin-bottom:5px; text-transform:uppercase; letter-spacing:.4px;}
+  form input[type=text], form input[type=number], form input[type=tel], form select, form textarea{
+    width:100%; border:1px solid var(--line); background:var(--paper); border-radius:9px;
+    padding:11px 12px; font-size:15px; font-family:var(--font-body); color:var(--ink);
+  }
+  form .radio-group{display:flex; gap:8px;}
+  form .radio-group label{
+    flex:1; border:1px solid var(--line); border-radius:9px; padding:10px 6px; text-align:center;
+    font-size:12px; text-transform:none; letter-spacing:0; cursor:pointer; color:var(--ink); margin:0;
+  }
+  form .radio-group input{display:none;}
+  form .radio-group input:checked + span{font-weight:700;}
+  form .radio-group label.active{background:var(--ink); color:var(--paper); border-color:var(--ink);}
+
+  .product-row{padding:12px 0; border-bottom:1px solid var(--line);}
+  .product-row:last-child{border-bottom:none;}
+  .product-row .top{display:flex; justify-content:space-between; align-items:center;}
+  .product-row .top .name{font-weight:600; font-size:14.5px;}
+  .product-row .top .qty{font-family:var(--font-mono); font-size:13px; color:var(--slate);}
+  .product-row .meta{font-size:12px; color:var(--slate); margin-top:3px;}
+  .product-row .actions{margin-top:8px; display:flex; gap:8px;}
+  .low-stock{color:var(--coral); font-weight:700;}
+
+  .filter-chips{display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; margin-bottom:6px;}
+  .chip{
+    flex:none; border:1px solid var(--line); border-radius:20px; padding:7px 13px; font-size:12.5px;
+    font-weight:600; color:var(--slate); cursor:pointer; background:var(--card);
+  }
+  .chip.active{background:var(--ink); color:var(--paper); border-color:var(--ink);}
+  input.search{
+    width:100%; border:1px solid var(--line); background:var(--card); border-radius:10px;
+    padding:11px 13px; font-size:14px; margin-bottom:12px; font-family:var(--font-body);
+  }
+
+  nav.bottom{
+    position:fixed; bottom:0; left:0; right:0; z-index:20;
+    background:var(--card); border-top:1px solid var(--line);
+    display:flex; padding-bottom:env(safe-area-inset-bottom);
+  }
+  nav.bottom button{
+    flex:1; background:none; border:none; padding:10px 4px 8px; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:3px; color:var(--slate);
+    font-family:var(--font-body); font-size:11px; font-weight:600;
+  }
+  nav.bottom button .ic{font-size:19px;}
+  nav.bottom button.active{color:var(--ink);}
+
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(20,69,63,.42); z-index:30; display:none;
+    align-items:flex-end; justify-content:center;
+  }
+  .modal-backdrop.open{display:flex;}
+  .modal{
+    background:var(--paper); width:100%; max-width:560px; border-radius:18px 18px 0 0;
+    padding:18px 18px calc(20px + env(safe-area-inset-bottom)); max-height:88vh; overflow-y:auto;
+  }
+  .modal .modal-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;}
+  .modal .modal-head h3{font-family:var(--font-display); font-size:18px; margin:0;}
+  .modal .modal-head button{background:none; border:none; font-size:20px; color:var(--slate); cursor:pointer;}
+
+  .toast{
+    position:fixed; bottom:calc(84px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+    background:var(--ink); color:var(--paper); padding:10px 18px; border-radius:22px; font-size:13px;
+    z-index:50; opacity:0; pointer-events:none; transition:opacity .2s ease;
+  }
+  .toast.show{opacity:1;}
+
+  .settings-list button{
+    width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:10px;
+    padding:13px 14px; font-size:14px; margin-bottom:10px; cursor:pointer; color:var(--ink); font-family:var(--font-body);
+  }
+  .settings-list button.danger{color:var(--coral); border-color:var(--coral-bg);}
+  .note{font-size:12px; color:var(--slate); line-height:1.5; margin-top:4px;}
+
+  /* ---- Lock screen ---- */
+  .lock-screen{
+    position:fixed; inset:0; z-index:100; background:var(--ink); color:var(--paper);
+    display:none; align-items:center; justify-content:center; flex-direction:column;
+    padding:24px; text-align:center;
+  }
+  .lock-screen.open{display:flex;}
+  .lock-inner{width:100%; max-width:320px; display:flex; flex-direction:column; align-items:center;}
+  .lock-icon{font-size:26px; margin-bottom:6px; opacity:.85;}
+  .lock-title{font-family:var(--font-display); font-size:19px;}
+  .lock-sub{font-size:12px; opacity:.65; margin-top:4px; min-height:16px;}
+  .pin-dots{display:flex; gap:14px; margin:22px 0 8px;}
+  .pin-dots span{
+    width:14px; height:14px; border-radius:50%; border:1.5px solid rgba(250,246,237,.55);
+    background:transparent; transition:background .1s ease;
+  }
+  .pin-dots span.filled{background:#F2C6BC; border-color:#F2C6BC;}
+  .lock-error{color:#F2C6BC; font-size:12.5px; min-height:18px; margin-bottom:6px;}
+  .keypad{display:grid; grid-template-columns:repeat(3,64px); gap:14px; margin-top:12px; justify-content:center;}
+  .keypad button{
+    width:64px; height:64px; border-radius:50%; border:1px solid rgba(250,246,237,.3);
+    background:rgba(250,246,237,.06); color:var(--paper); font-size:21px; font-family:var(--font-body);
+    cursor:pointer;
+  }
+  .keypad button:active{background:rgba(250,246,237,.18);}
+  .keypad button.ghost-key{background:transparent; border:none; font-size:16px;}
+  #lockCancelBtn{margin-top:20px; border-color:rgba(250,246,237,.35); color:var(--paper); background:transparent;}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="name">Duka Ledger</div>
+    <div class="tagline">Stock · Sales · Payments</div>
+  </div>
+  <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+</header>
+
+<main>
+
+  <!-- DASHBOARD -->
+  <section class="view active" id="view-dashboard">
+    <div class="outstanding-hero">
+      <div class="label">Total outstanding</div>
+      <div class="amount" id="dashOutstandingTotal">KSh 0</div>
+      <div class="sub" id="dashOutstandingSub">All customers paid up</div>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat">
+        <div class="label">Stock value</div>
+        <div class="value" id="dashStockValue">KSh 0</div>
+      </div>
+      <div class="stat">
+        <div class="label">Today's sales</div>
+        <div class="value" id="dashTodaySales">KSh 0</div>
+      </div>
+    </div>
+
+    <h2 class="section-title">Outstanding payments</h2>
+    <div class="card" id="dashOutstandingList"></div>
+
+    <h2 class="section-title">Low stock</h2>
+    <div class="card" id="dashLowStock"></div>
+  </section>
+
+  <!-- STOCK -->
+  <section class="view" id="view-stock">
+    <button class="primary-btn" id="addProductBtn" style="margin-top:0;">+ Add product</button>
+    <h2 class="section-title">Your products</h2>
+    <div class="card" id="productList"></div>
+  </section>
+
+  <!-- SALES -->
+  <section class="view" id="view-sales">
+    <h2 class="section-title" style="margin-top:2px;">Record a sale</h2>
+    <div class="card">
+      <form id="saleForm">
+        <div class="field">
+          <label>Product</label>
+          <select id="saleProduct" required></select>
+        </div>
+        <div class="field">
+          <label>Quantity</label>
+          <input type="number" id="saleQty" min="0.01" step="any" required>
+        </div>
+        <div class="field">
+          <label>Unit price (KSh)</label>
+          <input type="number" id="salePrice" min="0" step="any" required>
+        </div>
+        <div class="field">
+          <label>Customer name</label>
+          <input type="text" id="saleCustomer" placeholder="e.g. Mama Njeri" required>
+        </div>
+        <div class="field">
+          <label>Phone (optional)</label>
+          <input type="tel" id="salePhone" placeholder="07xx xxx xxx">
+        </div>
+        <div class="field">
+          <label>Payment status</label>
+          <div class="radio-group" id="paymentStatusGroup">
+            <label class="active" data-val="paid"><input type="radio" name="pstatus" value="paid" checked><span>Paid in full</span></label>
+            <label data-val="partial"><input type="radio" name="pstatus" value="partial"><span>Partial</span></label>
+            <label data-val="unpaid"><input type="radio" name="pstatus" value="unpaid"><span>Credit / Unpaid</span></label>
+          </div>
+        </div>
+        <div class="field" id="amountPaidField" style="display:none;">
+          <label>Amount paid now (KSh)</label>
+          <input type="number" id="saleAmountPaid" min="0" step="any">
+        </div>
+        <button type="submit" class="primary-btn">Record sale</button>
+      </form>
+    </div>
+
+    <h2 class="section-title">Recent sales</h2>
+    <div class="card" id="recentSales"></div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="view" id="view-history">
+    <h2 class="section-title" style="margin-top:2px;">History</h2>
+    <input class="search" id="historySearch" type="text" placeholder="Search by product or customer">
+    <div class="filter-chips" id="historyFilters">
+      <div class="chip active" data-f="all">All</div>
+      <div class="chip" data-f="stock_in">Stock in</div>
+      <div class="chip" data-f="sale">Sales</div>
+      <div class="chip" data-f="due">Outstanding only</div>
+    </div>
+    <div class="card" id="historyList"></div>
+  </section>
+
+</main>
+
+<nav class="bottom">
+  <button class="active" data-view="dashboard"><span class="ic">◈</span>Dashboard</button>
+  <button data-view="stock"><span class="ic">▤</span>Stock</button>
+  <button data-view="sales"><span class="ic">↝</span>Sales</button>
+  <button data-view="history"><span class="ic">≡</span>History</button>
+</nav>
+
+<!-- Product modal -->
+<div class="modal-backdrop" id="productModalBackdrop">
+  <div class="modal">
+    <div class="modal-head"><h3 id="productModalTitle">Add product</h3><button data-close="productModalBackdrop">✕</button></div>
+    <form id="productForm">
+      <input type="hidden" id="productId">
+      <div class="field"><label>Product name</label><input type="text" id="productName" required></div>
+      <div class="field"><label>Unit (e.g. pcs, kg, bag)</label><input type="text" id="productUnit" placeholder="pcs" required></div>
+      <div class="field"><label>Cost price per unit (KSh)</label><input type="number" id="productCost" min="0" step="any" required></div>
+      <div class="field"><label>Selling price per unit (KSh)</label><input type="number" id="productPrice" min="0" step="any" required></div>
+      <div class="field"><label>Opening quantity</label><input type="number" id="productQty" min="0" step="any" required></div>
+      <div class="field"><label>Low stock alert below</label><input type="number" id="productLowStock" min="0" step="any" value="3"></div>
+      <button type="submit" class="primary-btn">Save product</button>
+    </form>
+  </div>
+</div>
+
+<!-- Restock modal -->
+<div class="modal-backdrop" id="restockModalBackdrop">
+  <div class="modal">
+    <div class="modal-head"><h3>Add stock</h3><button data-close="restockModalBackdrop">✕</button></div>
+    <form id="restockForm">
+      <input type="hidden" id="restockProductId">
+      <div class="field"><label id="restockLabel">Product</label></div>
+      <div class="field"><label>Quantity received</label><input type="number" id="restockQty" min="0.01" step="any" required></div>
+      <div class="field"><label>Cost price per unit now (KSh)</label><input type="number" id="restockCost" min="0" step="any" required></div>
+      <div class="field"><label>Supplier / notes (optional)</label><input type="text" id="restockNotes"></div>
+      <button type="submit" class="primary-btn">Add to stock</button>
+    </form>
+  </div>
+</div>
+
+<!-- Record payment modal -->
+<div class="modal-backdrop" id="paymentModalBackdrop">
+  <div class="modal">
+    <div class="modal-head"><h3>Record payment</h3><button data-close="paymentModalBackdrop">✕</button></div>
+    <form id="paymentForm">
+      <input type="hidden" id="paymentTxId">
+      <div class="field"><label id="paymentBalanceLabel">Balance due</label></div>
+      <div class="field"><label>Amount received now (KSh)</label><input type="number" id="paymentAmount" min="0.01" step="any" required></div>
+      <button type="submit" class="primary-btn">Save payment</button>
+    </form>
+  </div>
+</div>
+
+<!-- Edit sale modal -->
+<div class="modal-backdrop" id="editSaleModalBackdrop">
+  <div class="modal">
+    <div class="modal-head"><h3>Edit sale</h3><button data-close="editSaleModalBackdrop">✕</button></div>
+    <form id="editSaleForm">
+      <input type="hidden" id="editSaleId">
+      <div class="field">
+        <label>Product</label>
+        <select id="editSaleProduct" required></select>
+      </div>
+      <div class="field"><label>Date</label><input type="date" id="editSaleDate" required></div>
+      <div class="field"><label>Quantity</label><input type="number" id="editSaleQty" min="0.01" step="any" required></div>
+      <div class="field"><label>Unit price (KSh)</label><input type="number" id="editSalePrice" min="0" step="any" required></div>
+      <div class="field"><label>Customer name</label><input type="text" id="editSaleCustomer" required></div>
+      <div class="field"><label>Phone (optional)</label><input type="tel" id="editSalePhone"></div>
+      <div class="field">
+        <label>Payment status</label>
+        <div class="radio-group" id="editPaymentStatusGroup">
+          <label data-val="paid"><input type="radio" name="epstatus" value="paid"><span>Paid in full</span></label>
+          <label data-val="partial"><input type="radio" name="epstatus" value="partial"><span>Partial</span></label>
+          <label data-val="unpaid"><input type="radio" name="epstatus" value="unpaid"><span>Credit / Unpaid</span></label>
+        </div>
+      </div>
+      <div class="field" id="editAmountPaidField" style="display:none;">
+        <label>Amount paid (KSh)</label>
+        <input type="number" id="editSaleAmountPaid" min="0" step="any">
+      </div>
+      <button type="submit" class="primary-btn">Save changes</button>
+      <button type="button" class="ghost-btn" id="deleteSaleBtn" style="width:100%; margin-top:10px; color:var(--coral); border-color:var(--coral-bg);">Delete this sale</button>
+    </form>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-backdrop" id="settingsModalBackdrop">
+  <div class="modal">
+    <div class="modal-head"><h3>Settings</h3><button data-close="settingsModalBackdrop">✕</button></div>
+    <div class="settings-list" id="pinSettingsSection"></div>
+    <div class="settings-list">
+      <button id="exportBtn">⭳ Export backup (JSON)</button>
+      <button id="importBtn">⭱ Import backup</button>
+      <input type="file" id="importFile" accept="application/json" style="display:none;">
+      <button class="danger" id="clearBtn">🗑 Clear all data</button>
+    </div>
+    <p class="note">All data lives only on this phone, in this browser. Export a backup now and then — especially before clearing browser data or switching phones — so you never lose your ledger.</p>
+  </div>
+</div>
+
+<!-- Lock screen -->
+<div class="lock-screen" id="lockScreen">
+  <div class="lock-inner">
+    <div class="lock-icon">🔒</div>
+    <div class="lock-title" id="lockTitle">Enter PIN</div>
+    <div class="lock-sub" id="lockSub">&nbsp;</div>
+    <div class="pin-dots" id="pinDots"><span></span><span></span><span></span><span></span></div>
+    <div class="lock-error" id="lockError">&nbsp;</div>
+    <div class="keypad" id="keypad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button class="ghost-key" data-k="clear">Clear</button><button data-k="0">0</button><button class="ghost-key" data-k="back">⌫</button>
+    </div>
+    <button id="lockCancelBtn" class="ghost-btn" style="display:none;">Cancel</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  const STORAGE_KEY = "duka_ledger_data_v1";
+  const LOW_STOCK_DEFAULT = 3;
+
+  function loadData(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return {products:[], transactions:[]};
+      const parsed = JSON.parse(raw);
+      return {products: parsed.products||[], transactions: parsed.transactions||[]};
+    }catch(e){ return {products:[], transactions:[]}; }
+  }
+  function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+  let state = loadData();
+
+  function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+  function fmtKSh(n){
+    n = Number(n)||0;
+    return "KSh " + n.toLocaleString("en-KE", {minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits:2});
+  }
+  function fmtDate(iso){
+    const d = new Date(iso);
+    return d.toLocaleDateString("en-KE", {day:"numeric", month:"short", year:"numeric"});
+  }
+  function todayISO(){ return new Date().toISOString(); }
+  function isToday(iso){
+    const d = new Date(iso), t = new Date();
+    return d.getFullYear()===t.getFullYear() && d.getMonth()===t.getMonth() && d.getDate()===t.getDate();
+  }
+  function toDateInputValue(iso){
+    const d = new Date(iso);
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+  function fromDateInputValue(val){
+    return new Date(val + "T12:00:00").toISOString();
+  }
+  function toast(msg){
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    setTimeout(()=>el.classList.remove("show"), 1800);
+  }
+
+  // ---------- Navigation ----------
+  const views = ["dashboard","stock","sales","history"];
+  function showView(v){
+    views.forEach(name=>{
+      document.getElementById("view-"+name).classList.toggle("active", name===v);
+    });
+    document.querySelectorAll("nav.bottom button").forEach(b=>{
+      b.classList.toggle("active", b.dataset.view===v);
+    });
+    if(v==="dashboard") renderDashboard();
+    if(v==="stock") renderProducts();
+    if(v==="sales") { populateSaleProductSelect(); renderRecentSales(); }
+    if(v==="history") renderHistory();
+  }
+  document.querySelectorAll("nav.bottom button").forEach(b=>{
+    b.addEventListener("click", ()=>showView(b.dataset.view));
+  });
+
+  function openModal(id){ document.getElementById(id).classList.add("open"); }
+  function closeModal(id){ document.getElementById(id).classList.remove("open"); }
+  document.querySelectorAll("[data-close]").forEach(b=>{
+    b.addEventListener("click", ()=>closeModal(b.dataset.close));
+  });
+  document.querySelectorAll(".modal-backdrop").forEach(bd=>{
+    bd.addEventListener("click", (e)=>{ if(e.target===bd) bd.classList.remove("open"); });
+  });
+
+  // ---------- Dashboard ----------
+  function renderDashboard(){
+    const outstandingTx = state.transactions.filter(t=>t.type==="sale" && t.balance>0.004)
+      .sort((a,b)=> new Date(a.date)-new Date(b.date));
+    const total = outstandingTx.reduce((s,t)=>s+t.balance,0);
+    document.getElementById("dashOutstandingTotal").textContent = fmtKSh(total);
+    document.getElementById("dashOutstandingSub").textContent = outstandingTx.length
+      ? outstandingTx.length + " sale" + (outstandingTx.length>1?"s":"") + " awaiting payment"
+      : "All customers paid up";
+
+    const stockValue = state.products.reduce((s,p)=> s + (Number(p.qty)*Number(p.cost)), 0);
+    document.getElementById("dashStockValue").textContent = fmtKSh(stockValue);
+    const todaySales = state.transactions.filter(t=>t.type==="sale" && isToday(t.date))
+      .reduce((s,t)=>s+t.total,0);
+    document.getElementById("dashTodaySales").textContent = fmtKSh(todaySales);
+
+    const list = document.getElementById("dashOutstandingList");
+    if(!outstandingTx.length){
+      list.innerHTML = '<div class="empty">Nothing outstanding right now.</div>';
+    }else{
+      list.innerHTML = outstandingTx.map(t=>`
+        <div class="receipt-row">
+          <div class="who">
+            <div class="primary">${escapeHtml(t.customer)}</div>
+            <div class="secondary">${escapeHtml(t.productName)} · ${fmtDate(t.date)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="amt coral">${fmtKSh(t.balance)}</div>
+            <button class="small-action" style="margin-top:6px;" data-pay="${t.id}">Record payment</button>
+          </div>
+        </div>
+      `).join("");
+      list.querySelectorAll("[data-pay]").forEach(btn=>{
+        btn.addEventListener("click", ()=>openPaymentModal(btn.dataset.pay));
+      });
+    }
+
+    const low = state.products.filter(p=> Number(p.qty) <= Number(p.lowStock ?? LOW_STOCK_DEFAULT));
+    const lowEl = document.getElementById("dashLowStock");
+    if(!low.length){
+      lowEl.innerHTML = '<div class="empty">Stock levels look healthy.</div>';
+    }else{
+      lowEl.innerHTML = low.map(p=>`
+        <div class="receipt-row">
+          <div class="who">
+            <div class="primary">${escapeHtml(p.name)}</div>
+            <div class="secondary">Reorder level: ${p.lowStock ?? LOW_STOCK_DEFAULT} ${escapeHtml(p.unit)}</div>
+          </div>
+          <div class="amt low-stock">${p.qty} ${escapeHtml(p.unit)}</div>
+        </div>
+      `).join("");
+    }
+  }
+
+  function openPaymentModal(txId){
+    const t = state.transactions.find(x=>x.id===txId);
+    if(!t) return;
+    document.getElementById("paymentTxId").value = txId;
+    document.getElementById("paymentBalanceLabel").textContent =
+      `${t.customer} owes ${fmtKSh(t.balance)} for ${t.productName}`;
+    document.getElementById("paymentAmount").value = "";
+    document.getElementById("paymentAmount").max = t.balance;
+    openModal("paymentModalBackdrop");
+  }
+  document.getElementById("paymentForm").addEventListener("submit", (e)=>{
+    e.preventDefault();
+    const txId = document.getElementById("paymentTxId").value;
+    const amt = Number(document.getElementById("paymentAmount").value);
+    const t = state.transactions.find(x=>x.id===txId);
+    if(!t || !amt || amt<=0) return;
+    const applied = Math.min(amt, t.balance);
+    t.amountPaid = Number(t.amountPaid) + applied;
+    t.balance = Math.max(0, t.total - t.amountPaid);
+    t.paymentStatus = t.balance<=0.004 ? "paid" : "partial";
+    saveData();
+    closeModal("paymentModalBackdrop");
+    toast("Payment recorded");
+    renderDashboard(); renderHistory(); renderRecentSales();
+  });
+
+  // ---------- Edit / delete a sale (works for any sale, including past history) ----------
+  function populateEditSaleProductSelect(selectedProductId){
+    const sel = document.getElementById("editSaleProduct");
+    sel.innerHTML = state.products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (${p.qty} ${escapeHtml(p.unit)} in stock)</option>`).join("");
+    if(selectedProductId) sel.value = selectedProductId;
+  }
+  function openEditSaleModal(txId){
+    const t = state.transactions.find(x=>x.id===txId && x.type==="sale");
+    if(!t) return;
+    populateEditSaleProductSelect(t.productId);
+    document.getElementById("editSaleId").value = t.id;
+    document.getElementById("editSaleDate").value = toDateInputValue(t.date);
+    document.getElementById("editSaleQty").value = t.qty;
+    document.getElementById("editSalePrice").value = t.unitPrice;
+    document.getElementById("editSaleCustomer").value = t.customer || "";
+    document.getElementById("editSalePhone").value = t.phone || "";
+    document.querySelectorAll("#editPaymentStatusGroup label").forEach(l=>{
+      l.classList.toggle("active", l.dataset.val === t.paymentStatus);
+      l.querySelector("input").checked = l.dataset.val === t.paymentStatus;
+    });
+    document.getElementById("editAmountPaidField").style.display = t.paymentStatus==="partial" ? "block":"none";
+    document.getElementById("editSaleAmountPaid").value = t.amountPaid || 0;
+    openModal("editSaleModalBackdrop");
+  }
+  document.querySelectorAll("#editPaymentStatusGroup label").forEach(lbl=>{
+    lbl.addEventListener("click", ()=>{
+      document.querySelectorAll("#editPaymentStatusGroup label").forEach(l=>l.classList.remove("active"));
+      lbl.classList.add("active");
+      document.getElementById("editAmountPaidField").style.display = lbl.dataset.val==="partial" ? "block":"none";
+    });
+  });
+  document.getElementById("editSaleForm").addEventListener("submit",(e)=>{
+    e.preventDefault();
+    const txId = document.getElementById("editSaleId").value;
+    const t = state.transactions.find(x=>x.id===txId && x.type==="sale");
+    if(!t) return;
+
+    const newProductId = document.getElementById("editSaleProduct").value;
+    const newProduct = state.products.find(p=>p.id===newProductId);
+    const newQty = Number(document.getElementById("editSaleQty").value);
+    const newPrice = Number(document.getElementById("editSalePrice").value);
+    const newDate = fromDateInputValue(document.getElementById("editSaleDate").value);
+    const newCustomer = document.getElementById("editSaleCustomer").value.trim();
+    const newPhone = document.getElementById("editSalePhone").value.trim();
+    const newStatus = document.querySelector('input[name=epstatus]:checked').value;
+    const newTotal = newQty * newPrice;
+    let newAmountPaid = 0;
+    if(newStatus==="paid") newAmountPaid = newTotal;
+    else if(newStatus==="unpaid") newAmountPaid = 0;
+    else newAmountPaid = Number(document.getElementById("editSaleAmountPaid").value)||0;
+    const newBalance = Math.max(0, newTotal - newAmountPaid);
+
+    // Return the old quantity to stock (if the original product still exists)
+    const oldProduct = state.products.find(p=>p.id===t.productId);
+    if(oldProduct) oldProduct.qty = Number(oldProduct.qty) + Number(t.qty);
+    // Deduct the new quantity from the (possibly different) product
+    if(newProduct){
+      if(newQty > Number(newProduct.qty)){
+        if(!confirm(`Only ${newProduct.qty} ${newProduct.unit} in stock. Save this edit anyway?`)){
+          // revert the stock return above and abort
+          if(oldProduct) oldProduct.qty = Number(oldProduct.qty) - Number(t.qty);
+          return;
+        }
+      }
+      newProduct.qty = Number(newProduct.qty) - newQty;
+    }
+
+    t.productId = newProductId;
+    t.productName = newProduct ? newProduct.name : t.productName;
+    t.qty = newQty;
+    t.unitPrice = newPrice;
+    t.total = newTotal;
+    t.date = newDate;
+    t.customer = newCustomer;
+    t.phone = newPhone;
+    t.paymentStatus = newBalance<=0.004 ? "paid" : (newAmountPaid>0 ? "partial" : "unpaid");
+    t.amountPaid = newAmountPaid;
+    t.balance = newBalance;
+
+    saveData();
+    closeModal("editSaleModalBackdrop");
+    toast("Sale updated");
+    renderDashboard(); renderHistory(); renderRecentSales(); renderProducts();
+  });
+  document.getElementById("deleteSaleBtn").addEventListener("click", ()=>{
+    const txId = document.getElementById("editSaleId").value;
+    const t = state.transactions.find(x=>x.id===txId && x.type==="sale");
+    if(!t) return;
+    if(!confirm("Delete this sale? Its stock quantity will be returned to inventory. This cannot be undone.")) return;
+    const p = state.products.find(x=>x.id===t.productId);
+    if(p) p.qty = Number(p.qty) + Number(t.qty);
+    state.transactions = state.transactions.filter(x=>x.id!==txId);
+    saveData();
+    closeModal("editSaleModalBackdrop");
+    toast("Sale deleted");
+    renderDashboard(); renderHistory(); renderRecentSales(); renderProducts();
+  });
+
+  // ---------- Products / Stock ----------
+  function renderProducts(){
+    const el = document.getElementById("productList");
+    if(!state.products.length){
+      el.innerHTML = '<div class="empty">No products yet. Add your first product to start tracking stock.</div>';
+      return;
+    }
+    el.innerHTML = state.products.map(p=>`
+      <div class="product-row">
+        <div class="top">
+          <div class="name">${escapeHtml(p.name)}</div>
+          <div class="qty ${Number(p.qty)<=Number(p.lowStock ?? LOW_STOCK_DEFAULT) ? 'low-stock':''}">${p.qty} ${escapeHtml(p.unit)}</div>
+        </div>
+        <div class="meta">Cost ${fmtKSh(p.cost)} · Sells ${fmtKSh(p.price)} per ${escapeHtml(p.unit)}</div>
+        <div class="actions">
+          <button class="small-action" data-restock="${p.id}">+ Add stock</button>
+          <button class="ghost-btn" data-edit="${p.id}">Edit</button>
+          <button class="ghost-btn" data-del="${p.id}">Delete</button>
+        </div>
+      </div>
+    `).join("");
+    el.querySelectorAll("[data-restock]").forEach(b=>b.addEventListener("click",()=>openRestockModal(b.dataset.restock)));
+    el.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openProductModal(b.dataset.edit)));
+    el.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>deleteProduct(b.dataset.del)));
+  }
+
+  function openProductModal(id){
+    const isEdit = !!id;
+    document.getElementById("productModalTitle").textContent = isEdit ? "Edit product" : "Add product";
+    if(isEdit){
+      const p = state.products.find(x=>x.id===id);
+      document.getElementById("productId").value = p.id;
+      document.getElementById("productName").value = p.name;
+      document.getElementById("productUnit").value = p.unit;
+      document.getElementById("productCost").value = p.cost;
+      document.getElementById("productPrice").value = p.price;
+      document.getElementById("productQty").value = p.qty;
+      document.getElementById("productLowStock").value = p.lowStock ?? LOW_STOCK_DEFAULT;
+    }else{
+      document.getElementById("productForm").reset();
+      document.getElementById("productId").value = "";
+      document.getElementById("productLowStock").value = LOW_STOCK_DEFAULT;
+    }
+    openModal("productModalBackdrop");
+  }
+  document.getElementById("addProductBtn").addEventListener("click", ()=>openProductModal(null));
+  document.getElementById("productForm").addEventListener("submit",(e)=>{
+    e.preventDefault();
+    const id = document.getElementById("productId").value;
+    const data = {
+      name: document.getElementById("productName").value.trim(),
+      unit: document.getElementById("productUnit").value.trim() || "pcs",
+      cost: Number(document.getElementById("productCost").value),
+      price: Number(document.getElementById("productPrice").value),
+      qty: Number(document.getElementById("productQty").value),
+      lowStock: Number(document.getElementById("productLowStock").value) || 0,
+    };
+    if(id){
+      const p = state.products.find(x=>x.id===id);
+      Object.assign(p, data);
+    }else{
+      state.products.push(Object.assign({id: uid()}, data));
+    }
+    saveData();
+    closeModal("productModalBackdrop");
+    toast("Product saved");
+    renderProducts(); renderDashboard();
+  });
+  function deleteProduct(id){
+    if(!confirm("Delete this product? Past transactions stay in your history.")) return;
+    state.products = state.products.filter(p=>p.id!==id);
+    saveData();
+    renderProducts(); renderDashboard();
+  }
+
+  function openRestockModal(productId){
+    const p = state.products.find(x=>x.id===productId);
+    document.getElementById("restockProductId").value = productId;
+    document.getElementById("restockLabel").textContent = `${p.name} — currently ${p.qty} ${p.unit}`;
+    document.getElementById("restockForm").reset();
+    document.getElementById("restockProductId").value = productId;
+    document.getElementById("restockCost").value = p.cost;
+    openModal("restockModalBackdrop");
+  }
+  document.getElementById("restockForm").addEventListener("submit",(e)=>{
+    e.preventDefault();
+    const pid = document.getElementById("restockProductId").value;
+    const p = state.products.find(x=>x.id===pid);
+    const qty = Number(document.getElementById("restockQty").value);
+    const cost = Number(document.getElementById("restockCost").value);
+    const notes = document.getElementById("restockNotes").value.trim();
+    if(!p || !qty) return;
+    p.qty = Number(p.qty) + qty;
+    p.cost = cost;
+    state.transactions.push({
+      id: uid(), type:"stock_in", date: todayISO(),
+      productId: p.id, productName: p.name, qty, unitCost: cost, total: qty*cost,
+      notes
+    });
+    saveData();
+    closeModal("restockModalBackdrop");
+    toast("Stock added");
+    renderProducts(); renderDashboard(); renderHistory();
+  });
+
+  // ---------- Sales ----------
+  function populateSaleProductSelect(){
+    const sel = document.getElementById("saleProduct");
+    sel.innerHTML = state.products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (${p.qty} ${escapeHtml(p.unit)})</option>`).join("");
+    if(state.products.length){
+      document.getElementById("salePrice").value = state.products[0].price;
+    }
+  }
+  document.getElementById("saleProduct").addEventListener("change", (e)=>{
+    const p = state.products.find(x=>x.id===e.target.value);
+    if(p) document.getElementById("salePrice").value = p.price;
+  });
+  document.querySelectorAll("#paymentStatusGroup label").forEach(lbl=>{
+    lbl.addEventListener("click", ()=>{
+      document.querySelectorAll("#paymentStatusGroup label").forEach(l=>l.classList.remove("active"));
+      lbl.classList.add("active");
+      document.getElementById("amountPaidField").style.display = lbl.dataset.val==="partial" ? "block":"none";
+    });
+  });
+  document.getElementById("saleForm").addEventListener("submit",(e)=>{
+    e.preventDefault();
+    if(!state.products.length){ toast("Add a product first"); return; }
+    const pid = document.getElementById("saleProduct").value;
+    const p = state.products.find(x=>x.id===pid);
+    const qty = Number(document.getElementById("saleQty").value);
+    const price = Number(document.getElementById("salePrice").value);
+    const customer = document.getElementById("saleCustomer").value.trim();
+    const phone = document.getElementById("salePhone").value.trim();
+    const status = document.querySelector('input[name=pstatus]:checked').value;
+    const total = qty*price;
+    let amountPaid = 0;
+    if(status==="paid") amountPaid = total;
+    else if(status==="unpaid") amountPaid = 0;
+    else amountPaid = Number(document.getElementById("saleAmountPaid").value)||0;
+    const balance = Math.max(0, total-amountPaid);
+
+    if(p && qty > Number(p.qty)){
+      if(!confirm(`Only ${p.qty} ${p.unit} in stock. Record this sale anyway?`)) return;
+    }
+    if(p) p.qty = Number(p.qty) - qty;
+
+    state.transactions.push({
+      id: uid(), type:"sale", date: todayISO(),
+      productId: pid, productName: p?p.name:"(deleted product)",
+      qty, unitPrice: price, total, customer, phone,
+      paymentStatus: balance<=0.004 ? "paid" : (amountPaid>0? "partial":"unpaid"),
+      amountPaid, balance
+    });
+    saveData();
+    document.getElementById("saleForm").reset();
+    document.querySelectorAll("#paymentStatusGroup label").forEach(l=>l.classList.remove("active"));
+    document.querySelector('#paymentStatusGroup label[data-val="paid"]').classList.add("active");
+    document.getElementById("amountPaidField").style.display = "none";
+    populateSaleProductSelect();
+    toast("Sale recorded");
+    renderRecentSales(); renderProducts(); renderDashboard();
+  });
+
+  function renderRecentSales(){
+    const el = document.getElementById("recentSales");
+    const sales = state.transactions.filter(t=>t.type==="sale").sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,8);
+    if(!sales.length){ el.innerHTML = '<div class="empty">No sales recorded yet.</div>'; return; }
+    el.innerHTML = sales.map(saleRowHtml).join("");
+    attachHistoryRowEvents(el);
+  }
+
+  // ---------- History ----------
+  let historyFilter = "all";
+  let historySearch = "";
+  document.getElementById("historyFilters").addEventListener("click",(e)=>{
+    const chip = e.target.closest(".chip");
+    if(!chip) return;
+    document.querySelectorAll("#historyFilters .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    historyFilter = chip.dataset.f;
+    renderHistory();
+  });
+  document.getElementById("historySearch").addEventListener("input",(e)=>{
+    historySearch = e.target.value.trim().toLowerCase();
+    renderHistory();
+  });
+
+  function saleRowHtml(t){
+    const stampClass = t.paymentStatus==="paid"?"paid":(t.paymentStatus==="partial"?"partial":"due");
+    const stampText = t.paymentStatus==="paid"?"Paid":(t.paymentStatus==="partial"?"Partial":"Due");
+    return `
+      <div class="receipt-row">
+        <div class="who">
+          <div class="primary">${escapeHtml(t.productName)} × ${t.qty}</div>
+          <div class="secondary">${escapeHtml(t.customer||"")} · ${fmtDate(t.date)}</div>
+          <span class="stamp ${stampClass}">${stampText}</span>
+        </div>
+        <div style="text-align:right;">
+          <div class="amt">${fmtKSh(t.total)}</div>
+          <div style="margin-top:6px; display:flex; gap:6px; justify-content:flex-end;">
+            ${t.balance>0.004 ? `<button class="small-action" data-pay="${t.id}">Record payment</button>` : ""}
+            <button class="ghost-btn" data-edit-sale="${t.id}">Edit</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  function stockRowHtml(t){
+    return `
+      <div class="receipt-row">
+        <div class="who">
+          <div class="primary">${escapeHtml(t.productName)} × ${t.qty}</div>
+          <div class="secondary">${fmtDate(t.date)}${t.notes? " · "+escapeHtml(t.notes):""}</div>
+          <span class="stamp in">Stock in</span>
+        </div>
+        <div class="amt green">+${t.qty}</div>
+      </div>
+    `;
+  }
+  function attachHistoryRowEvents(el){
+    el.querySelectorAll("[data-pay]").forEach(btn=>{
+      btn.addEventListener("click", ()=>openPaymentModal(btn.dataset.pay));
+    });
+    el.querySelectorAll("[data-edit-sale]").forEach(btn=>{
+      btn.addEventListener("click", ()=>openEditSaleModal(btn.dataset.editSale));
+    });
+  }
+
+  function renderHistory(){
+    let tx = state.transactions.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    if(historyFilter==="stock_in") tx = tx.filter(t=>t.type==="stock_in");
+    else if(historyFilter==="sale") tx = tx.filter(t=>t.type==="sale");
+    else if(historyFilter==="due") tx = tx.filter(t=>t.type==="sale" && t.balance>0.004);
+
+    if(historySearch){
+      tx = tx.filter(t=>
+        (t.productName||"").toLowerCase().includes(historySearch) ||
+        (t.customer||"").toLowerCase().includes(historySearch)
+      );
+    }
+    const el = document.getElementById("historyList");
+    if(!tx.length){ el.innerHTML = '<div class="empty">No matching transactions.</div>'; return; }
+    el.innerHTML = tx.map(t=> t.type==="sale" ? saleRowHtml(t) : stockRowHtml(t)).join("");
+    attachHistoryRowEvents(el);
+  }
+
+  // ---------- Settings / backup ----------
+  document.getElementById("settingsBtn").addEventListener("click", ()=>openModal("settingsModalBackdrop"));
+  document.getElementById("exportBtn").addEventListener("click", ()=>{
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "duka-ledger-backup-" + new Date().toISOString().slice(0,10) + ".json";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast("Backup downloaded");
+  });
+  document.getElementById("importBtn").addEventListener("click", ()=>document.getElementById("importFile").click());
+  document.getElementById("importFile").addEventListener("change",(e)=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const parsed = JSON.parse(reader.result);
+        if(!confirm("This will replace all current data with the backup file. Continue?")) return;
+        state = {products: parsed.products||[], transactions: parsed.transactions||[]};
+        saveData();
+        toast("Backup restored");
+        closeModal("settingsModalBackdrop");
+        showView("dashboard");
+      }catch(err){ toast("Couldn't read that file"); }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+  document.getElementById("clearBtn").addEventListener("click", ()=>{
+    if(!confirm("This deletes all products and transactions from this device. This cannot be undone. Continue?")) return;
+    if(!confirm("Are you absolutely sure? Consider exporting a backup first.")) return;
+    state = {products:[], transactions:[]};
+    saveData();
+    closeModal("settingsModalBackdrop");
+    toast("All data cleared");
+    showView("dashboard");
+  });
+
+  function escapeHtml(s){
+    return String(s??"").replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+  }
+
+  // ---------- PIN lock ----------
+  const PIN_KEY = "duka_ledger_pin_v1";
+  const PIN_LEN = 4;
+  let pinMode = null;       // 'unlock' | 'setup-new' | 'setup-confirm' | 'change-verify' | 'remove-verify'
+  let pinEntered = "";
+  let pinFirstEntry = null;
+  let pinFailCount = 0;
+  let pinKeypadLocked = false;
+  let appHiddenPendingLock = false;
+
+  function getPinRecord(){
+    try{ return JSON.parse(localStorage.getItem(PIN_KEY)); }catch(e){ return null; }
+  }
+  function savePinRecord(rec){ localStorage.setItem(PIN_KEY, JSON.stringify(rec)); }
+  function clearPinRecord(){ localStorage.removeItem(PIN_KEY); }
+  function randomHex(bytes){
+    const arr = new Uint8Array(bytes);
+    crypto.getRandomValues(arr);
+    return Array.from(arr).map(b=>b.toString(16).padStart(2,"0")).join("");
+  }
+  async function hashPin(pin, saltHex){
+    const input = saltHex + ":" + pin;
+    if(window.crypto && crypto.subtle && crypto.subtle.digest){
+      try{
+        const enc = new TextEncoder();
+        const digest = await crypto.subtle.digest("SHA-256", enc.encode(input));
+        return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
+      }catch(e){ /* fall through to fallback */ }
+    }
+    // Fallback simple hash if Web Crypto isn't available in this browser context
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for(let i=0;i<input.length;i++){
+      const ch = input.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1>>>16), 2246822507) ^ Math.imul(h2 ^ (h2>>>13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2>>>16), 2246822507) ^ Math.imul(h1 ^ (h1>>>13), 3266489909);
+    return (h1>>>0).toString(16).padStart(8,"0") + (h2>>>0).toString(16).padStart(8,"0");
+  }
+  async function verifyPin(pin){
+    const rec = getPinRecord();
+    if(!rec) return true;
+    const h = await hashPin(pin, rec.salt);
+    return h === rec.hash;
+  }
+
+  function setLockUI(title, sub){
+    document.getElementById("lockTitle").textContent = title;
+    document.getElementById("lockSub").textContent = sub || "\u00A0";
+    document.getElementById("lockError").textContent = "\u00A0";
+    updatePinDots();
+  }
+  function updatePinDots(){
+    document.querySelectorAll("#pinDots span").forEach((d,i)=> d.classList.toggle("filled", i < pinEntered.length));
+  }
+  function showLockScreen(cancelable){
+    pinEntered = "";
+    document.getElementById("lockScreen").classList.add("open");
+    document.getElementById("lockCancelBtn").style.display = cancelable ? "inline-block" : "none";
+    updatePinDots();
+  }
+  function hideLockScreen(){
+    document.getElementById("lockScreen").classList.remove("open");
+    pinMode = null; pinEntered = ""; pinFirstEntry = null;
+  }
+
+  function startUnlockFlow(){
+    pinMode = "unlock";
+    setLockUI("Enter PIN", "Enter your 4-digit PIN to open Duka Ledger");
+    showLockScreen(false);
+  }
+  function startSetupFlow(){
+    pinMode = "setup-new";
+    pinFirstEntry = null;
+    setLockUI("Create a PIN", "Choose a 4-digit PIN");
+    showLockScreen(true);
+  }
+  function startChangeFlow(){
+    pinMode = "change-verify";
+    setLockUI("Enter current PIN", "Confirm your current PIN to change it");
+    showLockScreen(true);
+  }
+  function startRemoveFlow(){
+    pinMode = "remove-verify";
+    setLockUI("Enter current PIN", "Confirm your PIN to remove the lock");
+    showLockScreen(true);
+  }
+
+  document.getElementById("lockCancelBtn").addEventListener("click", ()=>{
+    hideLockScreen();
+    renderSettingsPinSection();
+    openModal("settingsModalBackdrop");
+  });
+
+  document.getElementById("keypad").addEventListener("click", async (e)=>{
+    const btn = e.target.closest("button[data-k]");
+    if(!btn || pinKeypadLocked) return;
+    const k = btn.dataset.k;
+    if(k==="back"){ pinEntered = pinEntered.slice(0,-1); updatePinDots(); return; }
+    if(k==="clear"){ pinEntered = ""; updatePinDots(); return; }
+    if(pinEntered.length >= PIN_LEN) return;
+    pinEntered += k;
+    updatePinDots();
+    if(pinEntered.length === PIN_LEN){
+      await handlePinComplete();
+    }
+  });
+
+  async function handlePinComplete(){
+    const entered = pinEntered;
+    if(pinMode === "unlock"){
+      const ok = await verifyPin(entered);
+      if(ok){
+        pinFailCount = 0;
+        hideLockScreen();
+      }else{
+        pinFailCount++;
+        pinEntered = "";
+        updatePinDots();
+        document.getElementById("lockError").textContent = "Incorrect PIN";
+        if(pinFailCount >= 5){
+          pinKeypadLocked = true;
+          document.getElementById("lockError").textContent = "Too many attempts. Wait a moment...";
+          setTimeout(()=>{
+            pinKeypadLocked = false;
+            document.getElementById("lockError").textContent = "\u00A0";
+            pinFailCount = 0;
+          }, 8000);
+        }
+      }
+      return;
+    }
+    if(pinMode === "setup-new"){
+      pinFirstEntry = entered;
+      pinMode = "setup-confirm";
+      pinEntered = "";
+      setLockUI("Confirm PIN", "Enter the same PIN again");
+      return;
+    }
+    if(pinMode === "setup-confirm"){
+      if(entered === pinFirstEntry){
+        const salt = randomHex(16);
+        const hash = await hashPin(entered, salt);
+        savePinRecord({salt, hash});
+        toast("PIN set");
+        hideLockScreen();
+        renderSettingsPinSection();
+        openModal("settingsModalBackdrop");
+      }else{
+        pinEntered = "";
+        pinMode = "setup-new";
+        pinFirstEntry = null;
+        setLockUI("Create a PIN", "PINs didn't match — try again");
+      }
+      return;
+    }
+    if(pinMode === "change-verify"){
+      const ok = await verifyPin(entered);
+      if(ok){
+        pinMode = "setup-new";
+        pinFirstEntry = null;
+        pinEntered = "";
+        setLockUI("Create a new PIN", "Choose a new 4-digit PIN");
+      }else{
+        pinEntered = "";
+        updatePinDots();
+        document.getElementById("lockError").textContent = "Incorrect PIN";
+      }
+      return;
+    }
+    if(pinMode === "remove-verify"){
+      const ok = await verifyPin(entered);
+      if(ok){
+        clearPinRecord();
+        toast("PIN lock removed");
+        hideLockScreen();
+        renderSettingsPinSection();
+        openModal("settingsModalBackdrop");
+      }else{
+        pinEntered = "";
+        updatePinDots();
+        document.getElementById("lockError").textContent = "Incorrect PIN";
+      }
+      return;
+    }
+  }
+
+  function renderSettingsPinSection(){
+    const el = document.getElementById("pinSettingsSection");
+    const hasPin = !!getPinRecord();
+    if(hasPin){
+      el.innerHTML = `
+        <button id="changePinBtn">🔒 Change PIN</button>
+        <button class="danger" id="removePinBtn">Remove PIN lock</button>
+      `;
+      document.getElementById("changePinBtn").addEventListener("click", ()=>{
+        closeModal("settingsModalBackdrop"); startChangeFlow();
+      });
+      document.getElementById("removePinBtn").addEventListener("click", ()=>{
+        closeModal("settingsModalBackdrop"); startRemoveFlow();
+      });
+    }else{
+      el.innerHTML = `<button id="setPinBtn">🔒 Set app PIN</button>`;
+      document.getElementById("setPinBtn").addEventListener("click", ()=>{
+        closeModal("settingsModalBackdrop"); startSetupFlow();
+      });
+    }
+  }
+  // refresh PIN section whenever settings opens
+  document.getElementById("settingsBtn").addEventListener("click", renderSettingsPinSection);
+
+  // Re-lock when the app is backgrounded and comes back
+  document.addEventListener("visibilitychange", ()=>{
+    if(document.hidden){
+      if(getPinRecord()) appHiddenPendingLock = true;
+    }else{
+      if(appHiddenPendingLock && getPinRecord()){
+        closeModal("settingsModalBackdrop");
+        startUnlockFlow();
+      }
+      appHiddenPendingLock = false;
+    }
+  });
+
+  // ---------- Service worker ----------
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", ()=>{
+      navigator.serviceWorker.register("./service-worker.js").catch(()=>{});
+    });
+  }
+
+  // ---------- Init ----------
+  renderDashboard();
+  if(getPinRecord()){ startUnlockFlow(); }
+})();
+</script>
+</body>
+</html>
