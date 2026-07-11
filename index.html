@@ -409,11 +409,32 @@
     <div class="settings-list" id="pinSettingsSection"></div>
     <div class="settings-list">
       <button id="exportBtn">⭳ Export backup (JSON)</button>
-      <button id="importBtn">⭱ Import backup</button>
+      <button id="importBtn">⭱ Import backup (merge or replace)</button>
       <input type="file" id="importFile" accept="application/json" style="display:none;">
+      <button id="historicalImportBtn">🕘 Add historical stock &amp; sales</button>
       <button class="danger" id="clearBtn">🗑 Clear all data</button>
     </div>
-    <p class="note">All data lives only on this phone, in this browser. Export a backup now and then — especially before clearing browser data or switching phones — so you never lose your ledger.</p>
+    <p class="note">Data is saved only in this browser, tied to wherever the app is opened from. If you open it from a different address (e.g. a GitHub Pages link instead of the local file), that counts as a different place to your browser and starts with empty data — this is likely why your data disappeared. Export a backup regularly, especially before changing how you host or open the app.</p>
+  </div>
+</div>
+
+<!-- Historical data import -->
+<div class="modal-backdrop" id="historicalImportModalBackdrop">
+  <div class="modal">
+    <div class="modal-head"><h3>Add historical data</h3><button data-close="historicalImportModalBackdrop">✕</button></div>
+    <p class="note" style="margin-bottom:12px;">Paste rows of past stock or sales below to add them to your current data (this adds to what's already saved — it won't erase anything). New products are created automatically from the names you use.</p>
+    <button type="button" class="ghost-btn" id="downloadCsvTemplateBtn" style="margin-bottom:12px;">⭳ Download a template</button>
+    <form id="historicalImportForm">
+      <div class="field">
+        <label>Columns: type, date, product, unit, qty, unit_cost, unit_price, customer, phone, payment_status, amount_paid, notes</label>
+        <textarea id="historicalCsvText" rows="8" placeholder="type,date,product,unit,qty,unit_cost,unit_price,customer,phone,payment_status,amount_paid,notes
+stock_in,2026-03-01,Cooking oil 2L,pcs,20,450,,,,,,From Kariokor supplier
+sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textarea>
+      </div>
+      <p class="note" style="margin:-2px 0 12px;">type is <strong>stock_in</strong> or <strong>sale</strong>. date as YYYY-MM-DD (or DD/MM/YYYY). For sales, payment_status is paid, partial, or unpaid — amount_paid is only needed for partial.</p>
+      <button type="submit" class="primary-btn">Import rows</button>
+    </form>
+    <div id="historicalImportResult" class="note" style="margin-top:12px;"></div>
   </div>
 </div>
 
@@ -954,10 +975,17 @@
     reader.onload = ()=>{
       try{
         const parsed = JSON.parse(reader.result);
-        if(!confirm("This will replace all current data with the backup file. Continue?")) return;
-        state = {products: parsed.products||[], transactions: parsed.transactions||[]};
-        saveData();
-        toast("Backup restored");
+        const doReplace = confirm("Tap OK to REPLACE all current data with this backup.\nTap Cancel to instead MERGE the backup into your current data (adds anything not already present, keeps what you have).");
+        if(doReplace){
+          state = {products: parsed.products||[], transactions: parsed.transactions||[]};
+          saveData();
+          toast("Backup restored");
+        }else{
+          if(!confirm("Merge backup into current data now?")) return;
+          const result = mergeBackupData(parsed);
+          saveData();
+          toast(`Merged: +${result.productsAdded} products, +${result.txAdded} transactions`);
+        }
         closeModal("settingsModalBackdrop");
         showView("dashboard");
       }catch(err){ toast("Couldn't read that file"); }
@@ -973,6 +1001,177 @@
     closeModal("settingsModalBackdrop");
     toast("All data cleared");
     showView("dashboard");
+  });
+
+  // Merge a backup's products/transactions into current state without wiping anything.
+  // Products are matched by name (case-insensitive); existing products are left untouched.
+  // Transactions are matched by id; only ones not already present are added.
+  function mergeBackupData(parsed){
+    let productsAdded = 0, txAdded = 0;
+    const backupProducts = parsed.products || [];
+    const backupTx = parsed.transactions || [];
+    const idRemap = {}; // backup product id -> local product id (for remapping transaction links)
+
+    backupProducts.forEach(bp=>{
+      const existing = state.products.find(p=>p.name.toLowerCase()===String(bp.name||"").toLowerCase());
+      if(existing){
+        idRemap[bp.id] = existing.id;
+      }else{
+        const newP = Object.assign({}, bp, {id: uid()});
+        state.products.push(newP);
+        idRemap[bp.id] = newP.id;
+        productsAdded++;
+      }
+    });
+
+    const existingTxIds = new Set(state.transactions.map(t=>t.id));
+    backupTx.forEach(bt=>{
+      if(existingTxIds.has(bt.id)) return; // already have this exact transaction
+      const newTx = Object.assign({}, bt);
+      newTx.productId = idRemap[bt.productId] || bt.productId;
+      state.transactions.push(newTx);
+      txAdded++;
+    });
+
+    return {productsAdded, txAdded};
+  }
+
+  // ---------- Historical data import (CSV paste) ----------
+  function parseCSVText(text){
+    const rows = [];
+    let row = [], field = "", inQuotes = false;
+    for(let i=0;i<text.length;i++){
+      const c = text[i], next = text[i+1];
+      if(inQuotes){
+        if(c === '"' && next === '"'){ field += '"'; i++; }
+        else if(c === '"'){ inQuotes = false; }
+        else { field += c; }
+      }else{
+        if(c === '"'){ inQuotes = true; }
+        else if(c === ','){ row.push(field); field=""; }
+        else if(c === '\n'){ row.push(field); rows.push(row); row=[]; field=""; }
+        else if(c === '\r'){ /* skip */ }
+        else { field += c; }
+      }
+    }
+    if(field.length || row.length){ row.push(field); rows.push(row); }
+    return rows.filter(r => r.length && !(r.length===1 && r[0].trim()===""));
+  }
+  function parseFlexibleDate(str){
+    str = str.trim();
+    let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if(m) return new Date(`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}T12:00:00`).toISOString();
+    m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if(m) return new Date(`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}T12:00:00`).toISOString();
+    const d = new Date(str);
+    if(!isNaN(d.getTime())) return d.toISOString();
+    throw new Error(`unrecognised date "${str}"`);
+  }
+  function importHistoricalCSV(text){
+    const rows = parseCSVText(text.trim());
+    if(!rows.length) return {added:0, skipped:0, errors:["No rows found"]};
+    const header = rows[0].map(h=>h.trim().toLowerCase());
+    const idx = name => header.indexOf(name);
+    ["type","date","product","qty"].forEach(col=>{
+      if(idx(col)===-1) throw new Error(`Missing required column: ${col}`);
+    });
+    let added=0, skipped=0; const errors=[];
+    for(let i=1;i<rows.length;i++){
+      const row = rows[i];
+      if(!row.length || row.every(c=>String(c).trim()==="")) continue;
+      const get = (name)=> idx(name)>=0 ? String(row[idx(name)]||"").trim() : "";
+      try{
+        const type = get("type").toLowerCase();
+        const productName = get("product");
+        const qty = Number(get("qty"));
+        if(!productName) throw new Error("missing product name");
+        if(!qty || qty<=0) throw new Error("missing or invalid qty");
+        const dateISO = parseFlexibleDate(get("date"));
+
+        let product = state.products.find(p=>p.name.toLowerCase()===productName.toLowerCase());
+        if(!product){
+          product = {
+            id: uid(), name: productName, unit: get("unit")||"pcs",
+            cost: Number(get("unit_cost"))||0, price: Number(get("unit_price"))||0,
+            qty: 0, lowStock: LOW_STOCK_DEFAULT
+          };
+          state.products.push(product);
+        }
+
+        if(type==="stock_in"){
+          const cost = get("unit_cost") ? Number(get("unit_cost")) : product.cost;
+          product.qty = Number(product.qty) + qty;
+          if(get("unit_cost")) product.cost = cost;
+          state.transactions.push({
+            id: uid(), type:"stock_in", date: dateISO,
+            productId: product.id, productName: product.name,
+            qty, unitCost: cost, total: qty*cost, notes: get("notes")
+          });
+          added++;
+        }else if(type==="sale"){
+          const price = get("unit_price") ? Number(get("unit_price")) : product.price;
+          const total = qty*price;
+          const statusRaw = get("payment_status").toLowerCase() || "paid";
+          const status = ["paid","partial","unpaid"].includes(statusRaw) ? statusRaw : "paid";
+          let amountPaid = status==="paid" ? total : status==="unpaid" ? 0 : Number(get("amount_paid"))||0;
+          const balance = Math.max(0, total-amountPaid);
+          product.qty = Number(product.qty) - qty;
+          state.transactions.push({
+            id: uid(), type:"sale", date: dateISO,
+            productId: product.id, productName: product.name,
+            qty, unitPrice: price, total,
+            customer: get("customer"), phone: get("phone"),
+            paymentStatus: balance<=0.004 ? "paid" : (amountPaid>0 ? "partial":"unpaid"),
+            amountPaid, balance
+          });
+          added++;
+        }else{
+          throw new Error(`type must be "stock_in" or "sale", got "${type}"`);
+        }
+      }catch(err){
+        skipped++;
+        errors.push(`Row ${i+1}: ${err.message}`);
+      }
+    }
+    if(added) saveData();
+    return {added, skipped, errors};
+  }
+
+  document.getElementById("historicalImportBtn").addEventListener("click", ()=>{
+    closeModal("settingsModalBackdrop");
+    document.getElementById("historicalImportResult").textContent = "";
+    document.getElementById("historicalCsvText").value = "";
+    openModal("historicalImportModalBackdrop");
+  });
+  document.getElementById("downloadCsvTemplateBtn").addEventListener("click", ()=>{
+    const template = 'type,date,product,unit,qty,unit_cost,unit_price,customer,phone,payment_status,amount_paid,notes\n'
+      + 'stock_in,2026-03-01,Cooking oil 2L,pcs,20,450,,,,,,From Kariokor supplier\n'
+      + 'sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,\n'
+      + 'sale,2026-03-05,Cooking oil 2L,pcs,1,,600,John Otieno,,partial,300,\n';
+    const blob = new Blob([template], {type:"text/csv"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "duka-ledger-historical-template.csv";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+  document.getElementById("historicalImportForm").addEventListener("submit",(e)=>{
+    e.preventDefault();
+    const text = document.getElementById("historicalCsvText").value;
+    const resultEl = document.getElementById("historicalImportResult");
+    if(!text.trim()){ resultEl.textContent = "Paste some rows first."; return; }
+    try{
+      const result = importHistoricalCSV(text);
+      let msg = `Added ${result.added} record${result.added===1?"":"s"}.`;
+      if(result.skipped) msg += ` Skipped ${result.skipped} row${result.skipped===1?"":"s"} with errors:\n` + result.errors.slice(0,6).join("\n");
+      resultEl.textContent = msg;
+      if(result.added){
+        toast(`Added ${result.added} historical record${result.added===1?"":"s"}`);
+        renderDashboard(); renderProducts(); renderRecentSales(); renderHistory();
+      }
+    }catch(err){
+      resultEl.textContent = "Import failed: " + err.message;
+    }
   });
 
   function escapeHtml(s){
