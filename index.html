@@ -346,6 +346,22 @@
       <div class="field"><label>Cost price per unit (KSh)</label><input type="number" id="productCost" min="0" step="any" required></div>
       <div class="field"><label>Selling price per unit (KSh)</label><input type="number" id="productPrice" min="0" step="any" required></div>
       <div class="field"><label>Opening quantity</label><input type="number" id="productQty" min="0" step="any" required></div>
+      <div class="field" id="productSupplierField">
+        <label>Supplier for this opening stock (optional)</label>
+        <input type="text" id="productSupplier" list="supplierNames" placeholder="e.g. Kariokor Wholesalers">
+      </div>
+      <div class="field" id="productPaymentTermsField">
+        <label>Payment terms for this opening stock</label>
+        <div class="radio-group" id="productPaymentStatusGroup">
+          <label class="active" data-val="paid"><input type="radio" name="ppstatus" value="paid" checked><span>Paid (cash)</span></label>
+          <label data-val="partial"><input type="radio" name="ppstatus" value="partial"><span>Partial</span></label>
+          <label data-val="unpaid"><input type="radio" name="ppstatus" value="unpaid"><span>Credit / Unpaid</span></label>
+        </div>
+      </div>
+      <div class="field" id="productAmountPaidField" style="display:none;">
+        <label>Amount paid now (KSh)</label>
+        <input type="number" id="productAmountPaid" min="0" step="any">
+      </div>
       <div class="field"><label>Low stock alert below</label><input type="number" id="productLowStock" min="0" step="any" value="3"></div>
       <button type="submit" class="primary-btn">Save product</button>
     </form>
@@ -924,6 +940,8 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
   function openProductModal(id){
     const isEdit = !!id;
     document.getElementById("productModalTitle").textContent = isEdit ? "Edit product" : "Add product";
+    document.getElementById("productSupplierField").style.display = isEdit ? "none" : "block";
+    document.getElementById("productPaymentTermsField").style.display = isEdit ? "none" : "block";
     if(isEdit){
       const p = state.products.find(x=>x.id===id);
       document.getElementById("productId").value = p.id;
@@ -937,10 +955,23 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
       document.getElementById("productForm").reset();
       document.getElementById("productId").value = "";
       document.getElementById("productLowStock").value = LOW_STOCK_DEFAULT;
+      document.querySelectorAll("#productPaymentStatusGroup label").forEach(l=>{
+        l.classList.toggle("active", l.dataset.val==="paid");
+        l.querySelector("input").checked = l.dataset.val==="paid";
+      });
+      document.getElementById("productAmountPaidField").style.display = "none";
+      populateSupplierDatalist();
     }
     openModal("productModalBackdrop");
   }
   document.getElementById("addProductBtn").addEventListener("click", ()=>openProductModal(null));
+  document.querySelectorAll("#productPaymentStatusGroup label").forEach(lbl=>{
+    lbl.addEventListener("click", ()=>{
+      document.querySelectorAll("#productPaymentStatusGroup label").forEach(l=>l.classList.remove("active"));
+      lbl.classList.add("active");
+      document.getElementById("productAmountPaidField").style.display = lbl.dataset.val==="partial" ? "block":"none";
+    });
+  });
   document.getElementById("productForm").addEventListener("submit",(e)=>{
     e.preventDefault();
     const id = document.getElementById("productId").value;
@@ -956,7 +987,31 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
       const p = state.products.find(x=>x.id===id);
       Object.assign(p, data);
     }else{
-      state.products.push(Object.assign({id: uid()}, data));
+      const openingQty = data.qty;
+      const supplierName = document.getElementById("productSupplier").value.trim();
+      // Record opening stock as a proper stock-in transaction (linked to a supplier) instead of
+      // silently setting a quantity, so it shows up in history and any payable is tracked.
+      const newProduct = Object.assign({id: uid()}, data, {qty: 0});
+      state.products.push(newProduct);
+      if(openingQty > 0){
+        const status = document.querySelector('input[name=ppstatus]:checked').value;
+        const total = openingQty * newProduct.cost;
+        let amountPaid = 0;
+        if(status==="paid") amountPaid = total;
+        else if(status==="unpaid") amountPaid = 0;
+        else amountPaid = Number(document.getElementById("productAmountPaid").value)||0;
+        const balance = Math.max(0, total-amountPaid);
+        newProduct.qty = openingQty;
+        state.transactions.push({
+          id: uid(), type:"stock_in", date: todayISO(),
+          productId: newProduct.id, productName: newProduct.name,
+          qty: openingQty, unitCost: newProduct.cost, total,
+          supplierName,
+          paymentStatus: balance<=0.004 ? "paid" : (amountPaid>0 ? "partial":"unpaid"),
+          amountPaid, balance,
+          notes: "Opening stock"
+        });
+      }
     }
     saveData();
     closeModal("productModalBackdrop");
