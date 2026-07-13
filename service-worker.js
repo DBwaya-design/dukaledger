@@ -1,4 +1,4 @@
-const CACHE_NAME = "duka-ledger-v1";
+const CACHE_NAME = "duka-ledger-v2";
 const ASSETS = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -17,8 +17,26 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// Network-first for the app page itself, so updates show up as soon as you're online.
+// Cache-first for static assets (icons, manifest) that rarely change.
+// Falls back to cache when offline.
 self.addEventListener("fetch", (event) => {
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
-  );
+  const req = event.request;
+  const isAppShell = req.mode === "navigate" || req.url.endsWith("/index.html") || req.url.endsWith("/");
+
+  if (isAppShell) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match("./index.html")))
+    );
+  } else {
+    event.respondWith(
+      caches.match(req).then((cached) => cached || fetch(req))
+    );
+  }
 });
