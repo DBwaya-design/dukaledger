@@ -69,6 +69,7 @@
   .outstanding-hero .label{font-size:11px; text-transform:uppercase; letter-spacing:.6px; opacity:.75;}
   .outstanding-hero .amount{font-family:var(--font-mono); font-size:32px; margin-top:6px; font-weight:600; color:#F2C6BC;}
   .outstanding-hero .sub{font-size:12px; opacity:.7; margin-top:6px;}
+  .outstanding-hero.payable .amount{color:#F3DBA6;}
 
   .receipt-row{
     display:flex; align-items:center; justify-content:space-between; gap:10px;
@@ -232,6 +233,12 @@
       <div class="sub" id="dashOutstandingSub">All customers paid up</div>
     </div>
 
+    <div class="outstanding-hero payable" style="margin-top:10px;">
+      <div class="label">Payable to suppliers</div>
+      <div class="amount" id="dashPayableTotal">KSh 0</div>
+      <div class="sub" id="dashPayableSub">No supplier balances</div>
+    </div>
+
     <div class="stat-row">
       <div class="stat">
         <div class="label">Stock value</div>
@@ -243,8 +250,11 @@
       </div>
     </div>
 
-    <h2 class="section-title">Outstanding payments</h2>
+    <h2 class="section-title">Outstanding payments (owed to you)</h2>
     <div class="card" id="dashOutstandingList"></div>
+
+    <h2 class="section-title">Owed to suppliers</h2>
+    <div class="card" id="dashPayableList"></div>
 
     <h2 class="section-title">Low stock</h2>
     <div class="card" id="dashLowStock"></div>
@@ -310,7 +320,8 @@
       <div class="chip active" data-f="all">All</div>
       <div class="chip" data-f="stock_in">Stock in</div>
       <div class="chip" data-f="sale">Sales</div>
-      <div class="chip" data-f="due">Outstanding only</div>
+      <div class="chip" data-f="due">Owed to me</div>
+      <div class="chip" data-f="payable">Owed to suppliers</div>
     </div>
     <div class="card" id="historyList"></div>
   </section>
@@ -350,7 +361,24 @@
       <div class="field"><label id="restockLabel">Product</label></div>
       <div class="field"><label>Quantity received</label><input type="number" id="restockQty" min="0.01" step="any" required></div>
       <div class="field"><label>Cost price per unit now (KSh)</label><input type="number" id="restockCost" min="0" step="any" required></div>
-      <div class="field"><label>Supplier / notes (optional)</label><input type="text" id="restockNotes"></div>
+      <div class="field">
+        <label>Supplier</label>
+        <input type="text" id="restockSupplier" list="supplierNames" placeholder="e.g. Kariokor Wholesalers" required>
+        <datalist id="supplierNames"></datalist>
+      </div>
+      <div class="field">
+        <label>Payment terms</label>
+        <div class="radio-group" id="restockPaymentStatusGroup">
+          <label class="active" data-val="paid"><input type="radio" name="rpstatus" value="paid" checked><span>Paid (cash)</span></label>
+          <label data-val="partial"><input type="radio" name="rpstatus" value="partial"><span>Partial</span></label>
+          <label data-val="unpaid"><input type="radio" name="rpstatus" value="unpaid"><span>Credit / Unpaid</span></label>
+        </div>
+      </div>
+      <div class="field" id="restockAmountPaidField" style="display:none;">
+        <label>Amount paid now (KSh)</label>
+        <input type="number" id="restockAmountPaid" min="0" step="any">
+      </div>
+      <div class="field"><label>Notes (optional)</label><input type="text" id="restockNotes"></div>
       <button type="submit" class="primary-btn">Add to stock</button>
     </form>
   </div>
@@ -402,6 +430,42 @@
   </div>
 </div>
 
+<!-- Edit stock-in modal -->
+<div class="modal-backdrop" id="editStockInModalBackdrop">
+  <div class="modal">
+    <div class="modal-head"><h3>Edit stock entry</h3><button data-close="editStockInModalBackdrop">✕</button></div>
+    <form id="editStockInForm">
+      <input type="hidden" id="editStockInId">
+      <div class="field">
+        <label>Product</label>
+        <select id="editStockInProduct" required></select>
+      </div>
+      <div class="field"><label>Date</label><input type="date" id="editStockInDate" required></div>
+      <div class="field"><label>Quantity</label><input type="number" id="editStockInQty" min="0.01" step="any" required></div>
+      <div class="field"><label>Cost price per unit (KSh)</label><input type="number" id="editStockInCost" min="0" step="any" required></div>
+      <div class="field">
+        <label>Supplier</label>
+        <input type="text" id="editStockInSupplier" list="supplierNames" required>
+      </div>
+      <div class="field">
+        <label>Payment terms</label>
+        <div class="radio-group" id="editStockInPaymentStatusGroup">
+          <label data-val="paid"><input type="radio" name="esipstatus" value="paid"><span>Paid (cash)</span></label>
+          <label data-val="partial"><input type="radio" name="esipstatus" value="partial"><span>Partial</span></label>
+          <label data-val="unpaid"><input type="radio" name="esipstatus" value="unpaid"><span>Credit / Unpaid</span></label>
+        </div>
+      </div>
+      <div class="field" id="editStockInAmountPaidField" style="display:none;">
+        <label>Amount paid (KSh)</label>
+        <input type="number" id="editStockInAmountPaid" min="0" step="any">
+      </div>
+      <div class="field"><label>Notes (optional)</label><input type="text" id="editStockInNotes"></div>
+      <button type="submit" class="primary-btn">Save changes</button>
+      <button type="button" class="ghost-btn" id="deleteStockInBtn" style="width:100%; margin-top:10px; color:var(--coral); border-color:var(--coral-bg);">Delete this stock entry</button>
+    </form>
+  </div>
+</div>
+
 <!-- Settings modal -->
 <div class="modal-backdrop" id="settingsModalBackdrop">
   <div class="modal">
@@ -426,12 +490,13 @@
     <button type="button" class="ghost-btn" id="downloadCsvTemplateBtn" style="margin-bottom:12px;">⭳ Download a template</button>
     <form id="historicalImportForm">
       <div class="field">
-        <label>Columns: type, date, product, unit, qty, unit_cost, unit_price, customer, phone, payment_status, amount_paid, notes</label>
-        <textarea id="historicalCsvText" rows="8" placeholder="type,date,product,unit,qty,unit_cost,unit_price,customer,phone,payment_status,amount_paid,notes
-stock_in,2026-03-01,Cooking oil 2L,pcs,20,450,,,,,,From Kariokor supplier
-sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textarea>
+        <label>Columns: type, date, product, unit, qty, unit_cost, unit_price, supplier, customer, phone, payment_status, amount_paid, notes</label>
+        <textarea id="historicalCsvText" rows="8" placeholder="type,date,product,unit,qty,unit_cost,unit_price,supplier,customer,phone,payment_status,amount_paid,notes
+stock_in,2026-03-01,Cooking oil 2L,pcs,20,450,,Kariokor Wholesalers,,,paid,,
+stock_in,2026-03-10,Rice 2kg,pcs,15,220,,Kariokor Wholesalers,,,partial,1500,
+sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></textarea>
       </div>
-      <p class="note" style="margin:-2px 0 12px;">type is <strong>stock_in</strong> or <strong>sale</strong>. date as YYYY-MM-DD (or DD/MM/YYYY). For sales, payment_status is paid, partial, or unpaid — amount_paid is only needed for partial.</p>
+      <p class="note" style="margin:-2px 0 12px;">type is <strong>stock_in</strong> or <strong>sale</strong>. date as YYYY-MM-DD (or DD/MM/YYYY). payment_status is paid, partial, or unpaid — amount_paid is only needed for partial. supplier applies to stock_in rows; customer/phone apply to sale rows.</p>
       <button type="submit" class="primary-btn">Import rows</button>
     </form>
     <div id="historicalImportResult" class="note" style="margin-top:12px;"></div>
@@ -568,6 +633,35 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
       });
     }
 
+    const payableTx = state.transactions.filter(t=>t.type==="stock_in" && (t.balance||0)>0.004)
+      .sort((a,b)=> new Date(a.date)-new Date(b.date));
+    const payableTotal = payableTx.reduce((s,t)=>s+(t.balance||0),0);
+    document.getElementById("dashPayableTotal").textContent = fmtKSh(payableTotal);
+    document.getElementById("dashPayableSub").textContent = payableTx.length
+      ? payableTx.length + " stock entr" + (payableTx.length>1?"ies":"y") + " awaiting payment"
+      : "No supplier balances";
+
+    const payableList = document.getElementById("dashPayableList");
+    if(!payableTx.length){
+      payableList.innerHTML = '<div class="empty">Nothing owed to suppliers right now.</div>';
+    }else{
+      payableList.innerHTML = payableTx.map(t=>`
+        <div class="receipt-row">
+          <div class="who">
+            <div class="primary">${escapeHtml(t.supplierName||"Unknown supplier")}</div>
+            <div class="secondary">${escapeHtml(t.productName)} · ${fmtDate(t.date)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="amt amber">${fmtKSh(t.balance)}</div>
+            <button class="small-action" style="margin-top:6px;" data-pay="${t.id}">Record payment</button>
+          </div>
+        </div>
+      `).join("");
+      payableList.querySelectorAll("[data-pay]").forEach(btn=>{
+        btn.addEventListener("click", ()=>openPaymentModal(btn.dataset.pay));
+      });
+    }
+
     const low = state.products.filter(p=> Number(p.qty) <= Number(p.lowStock ?? LOW_STOCK_DEFAULT));
     const lowEl = document.getElementById("dashLowStock");
     if(!low.length){
@@ -589,8 +683,9 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     const t = state.transactions.find(x=>x.id===txId);
     if(!t) return;
     document.getElementById("paymentTxId").value = txId;
-    document.getElementById("paymentBalanceLabel").textContent =
-      `${t.customer} owes ${fmtKSh(t.balance)} for ${t.productName}`;
+    document.getElementById("paymentBalanceLabel").textContent = t.type === "sale"
+      ? `${t.customer} owes ${fmtKSh(t.balance)} for ${t.productName}`
+      : `You owe ${t.supplierName||"supplier"} ${fmtKSh(t.balance)} for ${t.productName}`;
     document.getElementById("paymentAmount").value = "";
     document.getElementById("paymentAmount").max = t.balance;
     openModal("paymentModalBackdrop");
@@ -709,6 +804,97 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     renderDashboard(); renderHistory(); renderRecentSales(); renderProducts();
   });
 
+  // ---------- Edit / delete a stock-in entry (works for any entry, including past history) ----------
+  function populateEditStockInProductSelect(selectedProductId){
+    const sel = document.getElementById("editStockInProduct");
+    sel.innerHTML = state.products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (${p.qty} ${escapeHtml(p.unit)} in stock)</option>`).join("");
+    if(selectedProductId) sel.value = selectedProductId;
+  }
+  function openEditStockInModal(txId){
+    const t = state.transactions.find(x=>x.id===txId && x.type==="stock_in");
+    if(!t) return;
+    populateSupplierDatalist();
+    populateEditStockInProductSelect(t.productId);
+    document.getElementById("editStockInId").value = t.id;
+    document.getElementById("editStockInDate").value = toDateInputValue(t.date);
+    document.getElementById("editStockInQty").value = t.qty;
+    document.getElementById("editStockInCost").value = t.unitCost;
+    document.getElementById("editStockInSupplier").value = t.supplierName || "";
+    document.getElementById("editStockInNotes").value = t.notes || "";
+    const status = t.paymentStatus || "paid";
+    document.querySelectorAll("#editStockInPaymentStatusGroup label").forEach(l=>{
+      l.classList.toggle("active", l.dataset.val === status);
+      l.querySelector("input").checked = l.dataset.val === status;
+    });
+    document.getElementById("editStockInAmountPaidField").style.display = status==="partial" ? "block":"none";
+    document.getElementById("editStockInAmountPaid").value = t.amountPaid || 0;
+    openModal("editStockInModalBackdrop");
+  }
+  document.querySelectorAll("#editStockInPaymentStatusGroup label").forEach(lbl=>{
+    lbl.addEventListener("click", ()=>{
+      document.querySelectorAll("#editStockInPaymentStatusGroup label").forEach(l=>l.classList.remove("active"));
+      lbl.classList.add("active");
+      document.getElementById("editStockInAmountPaidField").style.display = lbl.dataset.val==="partial" ? "block":"none";
+    });
+  });
+  document.getElementById("editStockInForm").addEventListener("submit",(e)=>{
+    e.preventDefault();
+    const txId = document.getElementById("editStockInId").value;
+    const t = state.transactions.find(x=>x.id===txId && x.type==="stock_in");
+    if(!t) return;
+
+    const newProductId = document.getElementById("editStockInProduct").value;
+    const newProduct = state.products.find(p=>p.id===newProductId);
+    const newQty = Number(document.getElementById("editStockInQty").value);
+    const newCost = Number(document.getElementById("editStockInCost").value);
+    const newDate = fromDateInputValue(document.getElementById("editStockInDate").value);
+    const newSupplier = document.getElementById("editStockInSupplier").value.trim();
+    const newNotes = document.getElementById("editStockInNotes").value.trim();
+    const newStatus = document.querySelector('input[name=esipstatus]:checked').value;
+    const newTotal = newQty * newCost;
+    let newAmountPaid = 0;
+    if(newStatus==="paid") newAmountPaid = newTotal;
+    else if(newStatus==="unpaid") newAmountPaid = 0;
+    else newAmountPaid = Number(document.getElementById("editStockInAmountPaid").value)||0;
+    const newBalance = Math.max(0, newTotal - newAmountPaid);
+
+    // Remove the old quantity from stock (if the original product still exists)
+    const oldProduct = state.products.find(p=>p.id===t.productId);
+    if(oldProduct) oldProduct.qty = Number(oldProduct.qty) - Number(t.qty);
+    // Add the new quantity to the (possibly different) product
+    if(newProduct) newProduct.qty = Number(newProduct.qty) + newQty;
+
+    t.productId = newProductId;
+    t.productName = newProduct ? newProduct.name : t.productName;
+    t.qty = newQty;
+    t.unitCost = newCost;
+    t.total = newTotal;
+    t.date = newDate;
+    t.supplierName = newSupplier;
+    t.notes = newNotes;
+    t.paymentStatus = newBalance<=0.004 ? "paid" : (newAmountPaid>0 ? "partial" : "unpaid");
+    t.amountPaid = newAmountPaid;
+    t.balance = newBalance;
+
+    saveData();
+    closeModal("editStockInModalBackdrop");
+    toast("Stock entry updated");
+    renderDashboard(); renderHistory(); renderProducts();
+  });
+  document.getElementById("deleteStockInBtn").addEventListener("click", ()=>{
+    const txId = document.getElementById("editStockInId").value;
+    const t = state.transactions.find(x=>x.id===txId && x.type==="stock_in");
+    if(!t) return;
+    if(!confirm("Delete this stock entry? Its quantity will be removed from current stock. This cannot be undone.")) return;
+    const p = state.products.find(x=>x.id===t.productId);
+    if(p) p.qty = Number(p.qty) - Number(t.qty);
+    state.transactions = state.transactions.filter(x=>x.id!==txId);
+    saveData();
+    closeModal("editStockInModalBackdrop");
+    toast("Stock entry deleted");
+    renderDashboard(); renderHistory(); renderProducts();
+  });
+
   // ---------- Products / Stock ----------
   function renderProducts(){
     const el = document.getElementById("productList");
@@ -784,6 +970,13 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     renderProducts(); renderDashboard();
   }
 
+  function populateSupplierDatalist(){
+    const names = new Set(
+      state.transactions.filter(t=>t.type==="stock_in" && t.supplierName).map(t=>t.supplierName)
+    );
+    document.getElementById("supplierNames").innerHTML =
+      Array.from(names).sort().map(n=>`<option value="${escapeHtml(n)}">`).join("");
+  }
   function openRestockModal(productId){
     const p = state.products.find(x=>x.id===productId);
     document.getElementById("restockProductId").value = productId;
@@ -791,21 +984,46 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     document.getElementById("restockForm").reset();
     document.getElementById("restockProductId").value = productId;
     document.getElementById("restockCost").value = p.cost;
+    document.querySelectorAll("#restockPaymentStatusGroup label").forEach(l=>{
+      l.classList.toggle("active", l.dataset.val==="paid");
+      l.querySelector("input").checked = l.dataset.val==="paid";
+    });
+    document.getElementById("restockAmountPaidField").style.display = "none";
+    populateSupplierDatalist();
     openModal("restockModalBackdrop");
   }
+  document.querySelectorAll("#restockPaymentStatusGroup label").forEach(lbl=>{
+    lbl.addEventListener("click", ()=>{
+      document.querySelectorAll("#restockPaymentStatusGroup label").forEach(l=>l.classList.remove("active"));
+      lbl.classList.add("active");
+      document.getElementById("restockAmountPaidField").style.display = lbl.dataset.val==="partial" ? "block":"none";
+    });
+  });
   document.getElementById("restockForm").addEventListener("submit",(e)=>{
     e.preventDefault();
     const pid = document.getElementById("restockProductId").value;
     const p = state.products.find(x=>x.id===pid);
     const qty = Number(document.getElementById("restockQty").value);
     const cost = Number(document.getElementById("restockCost").value);
+    const supplierName = document.getElementById("restockSupplier").value.trim();
     const notes = document.getElementById("restockNotes").value.trim();
+    const status = document.querySelector('input[name=rpstatus]:checked').value;
     if(!p || !qty) return;
+    const total = qty*cost;
+    let amountPaid = 0;
+    if(status==="paid") amountPaid = total;
+    else if(status==="unpaid") amountPaid = 0;
+    else amountPaid = Number(document.getElementById("restockAmountPaid").value)||0;
+    const balance = Math.max(0, total-amountPaid);
+
     p.qty = Number(p.qty) + qty;
     p.cost = cost;
     state.transactions.push({
       id: uid(), type:"stock_in", date: todayISO(),
-      productId: p.id, productName: p.name, qty, unitCost: cost, total: qty*cost,
+      productId: p.id, productName: p.name, qty, unitCost: cost, total,
+      supplierName,
+      paymentStatus: balance<=0.004 ? "paid" : (amountPaid>0 ? "partial":"unpaid"),
+      amountPaid, balance,
       notes
     });
     saveData();
@@ -917,14 +1135,25 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     `;
   }
   function stockRowHtml(t){
+    const status = t.paymentStatus || "paid";
+    const balance = t.balance || 0;
+    const stampClass = status==="paid"?"paid":(status==="partial"?"partial":"due");
+    const stampText = status==="paid"?"Paid":(status==="partial"?"Partial":"Due");
     return `
       <div class="receipt-row">
         <div class="who">
           <div class="primary">${escapeHtml(t.productName)} × ${t.qty}</div>
-          <div class="secondary">${fmtDate(t.date)}${t.notes? " · "+escapeHtml(t.notes):""}</div>
+          <div class="secondary">${t.supplierName? escapeHtml(t.supplierName)+" · ":""}${fmtDate(t.date)}${t.notes? " · "+escapeHtml(t.notes):""}</div>
           <span class="stamp in">Stock in</span>
+          ${t.supplierName ? `<span class="stamp ${stampClass}">${stampText}</span>` : ""}
         </div>
-        <div class="amt green">+${t.qty}</div>
+        <div style="text-align:right;">
+          <div class="amt green">+${t.qty}</div>
+          <div style="margin-top:6px; display:flex; gap:6px; justify-content:flex-end;">
+            ${balance>0.004 ? `<button class="small-action" data-pay="${t.id}">Record payment</button>` : ""}
+            <button class="ghost-btn" data-edit-stockin="${t.id}">Edit</button>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -935,6 +1164,9 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     el.querySelectorAll("[data-edit-sale]").forEach(btn=>{
       btn.addEventListener("click", ()=>openEditSaleModal(btn.dataset.editSale));
     });
+    el.querySelectorAll("[data-edit-stockin]").forEach(btn=>{
+      btn.addEventListener("click", ()=>openEditStockInModal(btn.dataset.editStockin));
+    });
   }
 
   function renderHistory(){
@@ -942,11 +1174,13 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     if(historyFilter==="stock_in") tx = tx.filter(t=>t.type==="stock_in");
     else if(historyFilter==="sale") tx = tx.filter(t=>t.type==="sale");
     else if(historyFilter==="due") tx = tx.filter(t=>t.type==="sale" && t.balance>0.004);
+    else if(historyFilter==="payable") tx = tx.filter(t=>t.type==="stock_in" && (t.balance||0)>0.004);
 
     if(historySearch){
       tx = tx.filter(t=>
         (t.productName||"").toLowerCase().includes(historySearch) ||
-        (t.customer||"").toLowerCase().includes(historySearch)
+        (t.customer||"").toLowerCase().includes(historySearch) ||
+        (t.supplierName||"").toLowerCase().includes(historySearch)
       );
     }
     const el = document.getElementById("historyList");
@@ -1100,12 +1334,21 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
 
         if(type==="stock_in"){
           const cost = get("unit_cost") ? Number(get("unit_cost")) : product.cost;
+          const total = qty*cost;
+          const statusRaw = get("payment_status").toLowerCase() || "paid";
+          const status = ["paid","partial","unpaid"].includes(statusRaw) ? statusRaw : "paid";
+          let amountPaid = status==="paid" ? total : status==="unpaid" ? 0 : Number(get("amount_paid"))||0;
+          const balance = Math.max(0, total-amountPaid);
           product.qty = Number(product.qty) + qty;
           if(get("unit_cost")) product.cost = cost;
           state.transactions.push({
             id: uid(), type:"stock_in", date: dateISO,
             productId: product.id, productName: product.name,
-            qty, unitCost: cost, total: qty*cost, notes: get("notes")
+            qty, unitCost: cost, total,
+            supplierName: get("supplier"),
+            paymentStatus: balance<=0.004 ? "paid" : (amountPaid>0 ? "partial":"unpaid"),
+            amountPaid, balance,
+            notes: get("notes")
           });
           added++;
         }else if(type==="sale"){
@@ -1144,10 +1387,11 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,"></textar
     openModal("historicalImportModalBackdrop");
   });
   document.getElementById("downloadCsvTemplateBtn").addEventListener("click", ()=>{
-    const template = 'type,date,product,unit,qty,unit_cost,unit_price,customer,phone,payment_status,amount_paid,notes\n'
-      + 'stock_in,2026-03-01,Cooking oil 2L,pcs,20,450,,,,,,From Kariokor supplier\n'
-      + 'sale,2026-03-03,Cooking oil 2L,pcs,2,,600,Mama Njeri,0712345678,paid,,\n'
-      + 'sale,2026-03-05,Cooking oil 2L,pcs,1,,600,John Otieno,,partial,300,\n';
+    const template = 'type,date,product,unit,qty,unit_cost,unit_price,supplier,customer,phone,payment_status,amount_paid,notes\n'
+      + 'stock_in,2026-03-01,Cooking oil 2L,pcs,20,450,,Kariokor Wholesalers,,,paid,,\n'
+      + 'stock_in,2026-03-10,Rice 2kg,pcs,15,220,,Kariokor Wholesalers,,,partial,1500,\n'
+      + 'sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,\n'
+      + 'sale,2026-03-05,Cooking oil 2L,pcs,1,,600,,John Otieno,,partial,300,\n';
     const blob = new Blob([template], {type:"text/csv"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
