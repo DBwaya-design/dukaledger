@@ -48,6 +48,7 @@
   header.topbar button.icon-btn{
     background:transparent; border:1px solid rgba(250,246,237,.35); color:var(--paper);
     width:38px; height:38px; border-radius:10px; font-size:16px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
   }
   main{padding:16px 16px 24px; max-width:560px; margin:0 auto;}
   section.view{display:none;}
@@ -70,6 +71,13 @@
   .outstanding-hero .amount{font-family:var(--font-mono); font-size:32px; margin-top:6px; font-weight:600; color:#F2C6BC;}
   .outstanding-hero .sub{font-size:12px; opacity:.7; margin-top:6px;}
   .outstanding-hero.payable .amount{color:#F3DBA6;}
+  .amount-row{display:flex; align-items:center; gap:10px;}
+  .eye-btn{
+    background:transparent; border:none; color:inherit; opacity:.7; cursor:pointer;
+    padding:4px; display:flex; align-items:center; flex:none;
+  }
+  .eye-btn:active{opacity:1;}
+  .stat .amount-row{gap:8px;}
 
   .receipt-row{
     display:flex; align-items:center; justify-content:space-between; gap:10px;
@@ -220,7 +228,10 @@
     <div class="name">Duka Ledger</div>
     <div class="tagline">Stock · Sales · Payments</div>
   </div>
-  <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+  <div style="display:flex; gap:8px;">
+    <button class="icon-btn" id="globalEyeBtn" data-eye-global aria-label="Show or hide all amounts"></button>
+    <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+  </div>
 </header>
 
 <main>
@@ -229,24 +240,36 @@
   <section class="view active" id="view-dashboard">
     <div class="outstanding-hero">
       <div class="label">Total outstanding</div>
-      <div class="amount" id="dashOutstandingTotal">KSh 0</div>
+      <div class="amount-row">
+        <div class="amount" id="dashOutstandingTotal">KSh 0</div>
+        <button class="eye-btn" data-eye="outstanding" aria-label="Toggle visibility"></button>
+      </div>
       <div class="sub" id="dashOutstandingSub">All customers paid up</div>
     </div>
 
     <div class="outstanding-hero payable" style="margin-top:10px;">
       <div class="label">Payable to suppliers</div>
-      <div class="amount" id="dashPayableTotal">KSh 0</div>
+      <div class="amount-row">
+        <div class="amount" id="dashPayableTotal">KSh 0</div>
+        <button class="eye-btn" data-eye="payable" aria-label="Toggle visibility"></button>
+      </div>
       <div class="sub" id="dashPayableSub">No supplier balances</div>
     </div>
 
     <div class="stat-row">
       <div class="stat">
         <div class="label">Stock value</div>
-        <div class="value" id="dashStockValue">KSh 0</div>
+        <div class="amount-row">
+          <div class="value" id="dashStockValue">KSh 0</div>
+          <button class="eye-btn" data-eye="stockValue" aria-label="Toggle visibility"></button>
+        </div>
       </div>
       <div class="stat">
         <div class="label">Today's sales</div>
-        <div class="value" id="dashTodaySales">KSh 0</div>
+        <div class="amount-row">
+          <div class="value" id="dashTodaySales">KSh 0</div>
+          <button class="eye-btn" data-eye="todaySales" aria-label="Toggle visibility"></button>
+        </div>
       </div>
     </div>
 
@@ -557,6 +580,43 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
 
   let state = loadData();
 
+  // ---------- Hide balances ----------
+  // Resets to fully hidden on every fresh open / PIN unlock. Four dashboard cards can be
+  // revealed individually; History and Recent sales (the "mini statement") follow the global toggle.
+  let hideState = { outstanding:true, payable:true, stockValue:true, todaySales:true, misc:true };
+  let globalHidden = true;
+  const ICON_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const ICON_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  function maskAmt(amount, hidden){ return hidden ? "KSh ****" : fmtKSh(amount); }
+  function resetHideState(){
+    Object.keys(hideState).forEach(k=>hideState[k]=true);
+    globalHidden = true;
+  }
+  function refreshEyeIcons(){
+    document.querySelectorAll("[data-eye]").forEach(btn=>{
+      const key = btn.dataset.eye;
+      btn.innerHTML = hideState[key] ? ICON_EYE_OFF : ICON_EYE;
+    });
+    const gBtn = document.getElementById("globalEyeBtn");
+    if(gBtn) gBtn.innerHTML = globalHidden ? ICON_EYE_OFF : ICON_EYE;
+  }
+  function renderAllViews(){
+    renderDashboard(); renderRecentSales(); renderHistory();
+  }
+  document.getElementById("globalEyeBtn").addEventListener("click", ()=>{
+    globalHidden = !globalHidden;
+    Object.keys(hideState).forEach(k=>hideState[k]=globalHidden);
+    renderAllViews();
+  });
+  document.querySelectorAll("[data-eye]").forEach(btn=>{
+    btn.addEventListener("click", (e)=>{
+      e.stopPropagation();
+      const key = btn.dataset.eye;
+      hideState[key] = !hideState[key];
+      renderAllViews();
+    });
+  });
+
   function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
   function fmtKSh(n){
     n = Number(n)||0;
@@ -617,16 +677,16 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
     const outstandingTx = state.transactions.filter(t=>t.type==="sale" && t.balance>0.004)
       .sort((a,b)=> new Date(a.date)-new Date(b.date));
     const total = outstandingTx.reduce((s,t)=>s+t.balance,0);
-    document.getElementById("dashOutstandingTotal").textContent = fmtKSh(total);
+    document.getElementById("dashOutstandingTotal").textContent = maskAmt(total, hideState.outstanding);
     document.getElementById("dashOutstandingSub").textContent = outstandingTx.length
       ? outstandingTx.length + " sale" + (outstandingTx.length>1?"s":"") + " awaiting payment"
       : "All customers paid up";
 
     const stockValue = state.products.reduce((s,p)=> s + (Number(p.qty)*Number(p.cost)), 0);
-    document.getElementById("dashStockValue").textContent = fmtKSh(stockValue);
+    document.getElementById("dashStockValue").textContent = maskAmt(stockValue, hideState.stockValue);
     const todaySales = state.transactions.filter(t=>t.type==="sale" && isToday(t.date))
       .reduce((s,t)=>s+t.total,0);
-    document.getElementById("dashTodaySales").textContent = fmtKSh(todaySales);
+    document.getElementById("dashTodaySales").textContent = maskAmt(todaySales, hideState.todaySales);
 
     const list = document.getElementById("dashOutstandingList");
     if(!outstandingTx.length){
@@ -639,7 +699,7 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
             <div class="secondary">${escapeHtml(t.productName)} · ${fmtDate(t.date)}</div>
           </div>
           <div style="text-align:right;">
-            <div class="amt coral">${fmtKSh(t.balance)}</div>
+            <div class="amt coral">${maskAmt(t.balance, hideState.outstanding)}</div>
             <button class="small-action" style="margin-top:6px;" data-pay="${t.id}">Record payment</button>
           </div>
         </div>
@@ -652,7 +712,7 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
     const payableTx = state.transactions.filter(t=>t.type==="stock_in" && (t.balance||0)>0.004)
       .sort((a,b)=> new Date(a.date)-new Date(b.date));
     const payableTotal = payableTx.reduce((s,t)=>s+(t.balance||0),0);
-    document.getElementById("dashPayableTotal").textContent = fmtKSh(payableTotal);
+    document.getElementById("dashPayableTotal").textContent = maskAmt(payableTotal, hideState.payable);
     document.getElementById("dashPayableSub").textContent = payableTx.length
       ? payableTx.length + " stock entr" + (payableTx.length>1?"ies":"y") + " awaiting payment"
       : "No supplier balances";
@@ -668,7 +728,7 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
             <div class="secondary">${escapeHtml(t.productName)} · ${fmtDate(t.date)}</div>
           </div>
           <div style="text-align:right;">
-            <div class="amt amber">${fmtKSh(t.balance)}</div>
+            <div class="amt amber">${maskAmt(t.balance, hideState.payable)}</div>
             <button class="small-action" style="margin-top:6px;" data-pay="${t.id}">Record payment</button>
           </div>
         </div>
@@ -693,6 +753,7 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
         </div>
       `).join("");
     }
+    refreshEyeIcons();
   }
 
   function openPaymentModal(txId){
@@ -1148,9 +1209,10 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
   function renderRecentSales(){
     const el = document.getElementById("recentSales");
     const sales = state.transactions.filter(t=>t.type==="sale").sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,8);
-    if(!sales.length){ el.innerHTML = '<div class="empty">No sales recorded yet.</div>'; return; }
+    if(!sales.length){ el.innerHTML = '<div class="empty">No sales recorded yet.</div>'; refreshEyeIcons(); return; }
     el.innerHTML = sales.map(saleRowHtml).join("");
     attachHistoryRowEvents(el);
+    refreshEyeIcons();
   }
 
   // ---------- History ----------
@@ -1180,7 +1242,7 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
           <span class="stamp ${stampClass}">${stampText}</span>
         </div>
         <div style="text-align:right;">
-          <div class="amt">${fmtKSh(t.total)}</div>
+          <div class="amt">${maskAmt(t.total, hideState.misc)}</div>
           <div style="margin-top:6px; display:flex; gap:6px; justify-content:flex-end;">
             ${t.balance>0.004 ? `<button class="small-action" data-pay="${t.id}">Record payment</button>` : ""}
             <button class="ghost-btn" data-edit-sale="${t.id}">Edit</button>
@@ -1239,9 +1301,10 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
       );
     }
     const el = document.getElementById("historyList");
-    if(!tx.length){ el.innerHTML = '<div class="empty">No matching transactions.</div>'; return; }
+    if(!tx.length){ el.innerHTML = '<div class="empty">No matching transactions.</div>'; refreshEyeIcons(); return; }
     el.innerHTML = tx.map(t=> t.type==="sale" ? saleRowHtml(t) : stockRowHtml(t)).join("");
     attachHistoryRowEvents(el);
+    refreshEyeIcons();
   }
 
   // ---------- Settings / backup ----------
@@ -1593,6 +1656,8 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
       if(ok){
         pinFailCount = 0;
         hideLockScreen();
+        resetHideState();
+        renderAllViews();
       }else{
         pinFailCount++;
         pinEntered = "";
