@@ -1,5 +1,5 @@
-const CACHE_NAME = "duka-ledger-v4";
-const ASSETS = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE_NAME = "duka-ledger-v5";
+const ASSETS = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./xlsx.mini.min.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

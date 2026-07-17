@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Duka Ledger">
 <link rel="apple-touch-icon" href="./icon-192.png">
+<script src="./xlsx.mini.min.js"></script>
 <link rel="icon" href="./icon-192.png">
 <style>
   :root{
@@ -525,10 +526,16 @@
 <div class="modal-backdrop" id="historicalImportModalBackdrop">
   <div class="modal">
     <div class="modal-head"><h3>Add historical data</h3><button data-close="historicalImportModalBackdrop">✕</button></div>
-    <p class="note" style="margin-bottom:12px;">Paste rows of past stock or sales below to add them to your current data (this adds to what's already saved — it won't erase anything). New products are created automatically from the names you use.</p>
-    <button type="button" class="ghost-btn" id="downloadCsvTemplateBtn" style="margin-bottom:12px;">⭳ Download a template</button>
-    <form id="historicalImportForm">
-      <div class="field">
+    <p class="note" style="margin-bottom:12px;">Upload a filled-in template to add past stock and sales to your current data (this adds to what's already saved — it won't erase anything). New products are created automatically from the names you use.</p>
+    <button type="button" class="ghost-btn" id="downloadCsvTemplateBtn" style="margin-bottom:14px;">⭳ Download a blank template (CSV)</button>
+
+    <button type="button" class="primary-btn" id="chooseHistoricalFileBtn" style="margin-top:0;">📁 Choose file to import (CSV or Excel)</button>
+    <input type="file" id="historicalFileInput" accept=".csv,.xlsx,.xls,text/csv" style="display:none;">
+    <div id="historicalFileName" class="note" style="margin-top:8px;"></div>
+
+    <button type="button" class="ghost-btn" id="togglePasteModeBtn" style="width:100%; margin-top:16px;">Or paste rows instead ▾</button>
+    <form id="historicalImportForm" style="display:none;">
+      <div class="field" style="margin-top:12px;">
         <label>Columns: type, date, product, unit, qty, unit_cost, unit_price, supplier, customer, phone, payment_status, amount_paid, notes</label>
         <textarea id="historicalCsvText" rows="8" placeholder="type,date,product,unit,qty,unit_cost,unit_price,supplier,customer,phone,payment_status,amount_paid,notes
 stock_in,2026-03-01,Cooking oil 2L,pcs,20,450,,Kariokor Wholesalers,,,paid,,
@@ -536,11 +543,12 @@ stock_in,2026-03-10,Rice 2kg,pcs,15,220,,Kariokor Wholesalers,,,partial,1500,
 sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></textarea>
       </div>
       <p class="note" style="margin:-2px 0 12px;">type is <strong>stock_in</strong> or <strong>sale</strong>. date as YYYY-MM-DD (or DD/MM/YYYY). payment_status is paid, partial, or unpaid — amount_paid is only needed for partial. supplier applies to stock_in rows; customer/phone apply to sale rows.</p>
-      <button type="submit" class="primary-btn">Import rows</button>
+      <button type="submit" class="primary-btn">Import pasted rows</button>
     </form>
     <div id="historicalImportResult" class="note" style="margin-top:12px;"></div>
   </div>
 </div>
+
 
 <!-- Lock screen -->
 <div class="lock-screen" id="lockScreen">
@@ -1419,10 +1427,9 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
     if(!isNaN(d.getTime())) return d.toISOString();
     throw new Error(`unrecognised date "${str}"`);
   }
-  function importHistoricalCSV(text){
-    const rows = parseCSVText(text.trim());
+  function importHistoricalRows(rows){
     if(!rows.length) return {added:0, skipped:0, errors:["No rows found"]};
-    const header = rows[0].map(h=>h.trim().toLowerCase());
+    const header = rows[0].map(h=>String(h).trim().toLowerCase());
     const idx = name => header.indexOf(name);
     ["type","date","product","qty"].forEach(col=>{
       if(idx(col)===-1) throw new Error(`Missing required column: ${col}`);
@@ -1430,8 +1437,8 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
     let added=0, skipped=0; const errors=[];
     for(let i=1;i<rows.length;i++){
       const row = rows[i];
-      if(!row.length || row.every(c=>String(c).trim()==="")) continue;
-      const get = (name)=> idx(name)>=0 ? String(row[idx(name)]||"").trim() : "";
+      if(!row || !row.length || row.every(c=>String(c??"").trim()==="")) continue;
+      const get = (name)=> idx(name)>=0 ? String(row[idx(name)]??"").trim() : "";
       try{
         const type = get("type").toLowerCase();
         const productName = get("product");
@@ -1497,11 +1504,36 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
     if(added) saveData();
     return {added, skipped, errors};
   }
+  function importHistoricalCSV(text){
+    const rows = parseCSVText(text.trim());
+    return importHistoricalRows(rows);
+  }
+  function importHistoricalXLSX(arrayBuffer){
+    if(typeof XLSX === "undefined") throw new Error("Spreadsheet reader didn't load — try re-opening the app, or use CSV instead.");
+    const wb = XLSX.read(arrayBuffer, {type:"array"});
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, {header:1, raw:false, defval:""});
+    return importHistoricalRows(rows);
+  }
+
+  function showHistoricalImportResult(result){
+    const resultEl = document.getElementById("historicalImportResult");
+    let msg = `Added ${result.added} record${result.added===1?"":"s"}.`;
+    if(result.skipped) msg += ` Skipped ${result.skipped} row${result.skipped===1?"":"s"} with errors:\n` + result.errors.slice(0,6).join("\n");
+    resultEl.textContent = msg;
+    if(result.added){
+      toast(`Added ${result.added} historical record${result.added===1?"":"s"}`);
+      renderDashboard(); renderProducts(); renderRecentSales(); renderHistory();
+    }
+  }
 
   document.getElementById("historicalImportBtn").addEventListener("click", ()=>{
     closeModal("settingsModalBackdrop");
     document.getElementById("historicalImportResult").textContent = "";
+    document.getElementById("historicalFileName").textContent = "";
     document.getElementById("historicalCsvText").value = "";
+    document.getElementById("historicalImportForm").style.display = "none";
+    document.getElementById("togglePasteModeBtn").textContent = "Or paste rows instead ▾";
     openModal("historicalImportModalBackdrop");
   });
   document.getElementById("downloadCsvTemplateBtn").addEventListener("click", ()=>{
@@ -1517,6 +1549,39 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
   });
+
+  document.getElementById("chooseHistoricalFileBtn").addEventListener("click", ()=>{
+    document.getElementById("historicalFileInput").click();
+  });
+  document.getElementById("historicalFileInput").addEventListener("change",(e)=>{
+    const file = e.target.files[0];
+    const resultEl = document.getElementById("historicalImportResult");
+    if(!file) return;
+    document.getElementById("historicalFileName").textContent = "Selected: " + file.name;
+    resultEl.textContent = "Importing " + file.name + "…";
+    const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv";
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const result = isCsv
+          ? importHistoricalCSV(String(reader.result))
+          : importHistoricalXLSX(reader.result);
+        showHistoricalImportResult(result);
+      }catch(err){
+        resultEl.textContent = "Import failed: " + err.message;
+      }
+    };
+    reader.onerror = ()=>{ resultEl.textContent = "Couldn't read that file."; };
+    if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+    e.target.value = "";
+  });
+
+  document.getElementById("togglePasteModeBtn").addEventListener("click", (e)=>{
+    const form = document.getElementById("historicalImportForm");
+    const showing = form.style.display !== "none";
+    form.style.display = showing ? "none" : "block";
+    e.target.textContent = showing ? "Or paste rows instead ▾" : "Hide paste option ▴";
+  });
   document.getElementById("historicalImportForm").addEventListener("submit",(e)=>{
     e.preventDefault();
     const text = document.getElementById("historicalCsvText").value;
@@ -1524,13 +1589,7 @@ sale,2026-03-03,Cooking oil 2L,pcs,2,,600,,Mama Njeri,0712345678,paid,,"></texta
     if(!text.trim()){ resultEl.textContent = "Paste some rows first."; return; }
     try{
       const result = importHistoricalCSV(text);
-      let msg = `Added ${result.added} record${result.added===1?"":"s"}.`;
-      if(result.skipped) msg += ` Skipped ${result.skipped} row${result.skipped===1?"":"s"} with errors:\n` + result.errors.slice(0,6).join("\n");
-      resultEl.textContent = msg;
-      if(result.added){
-        toast(`Added ${result.added} historical record${result.added===1?"":"s"}`);
-        renderDashboard(); renderProducts(); renderRecentSales(); renderHistory();
-      }
+      showHistoricalImportResult(result);
     }catch(err){
       resultEl.textContent = "Import failed: " + err.message;
     }
